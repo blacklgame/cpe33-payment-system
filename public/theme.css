@@ -1,41 +1,124 @@
 /* ============================================================
-   CPE33 — shared design tokens & base components
-   One dark system used by every page: login, logined, stats,
-   admin login, admin dashboard. Page-level stylesheets only add
-   layout that's specific to that page — colors, type, buttons,
-   inputs, and the header all come from here.
+   CPE33 — Modern Dual-Theme Design System (Dark & White Tone)
+   Uses CSS color-scheme + light-dark() with prefers-color-scheme
+   fallback so every admin and student page adapts seamlessly
+   between Modern Dark (Obsidian) and Modern Light (Crisp White).
    ============================================================ */
 
 :root {
-  /* Surfaces */
-  --bg: #08090d;
-  --bg-elevated: #0e1017;
-  --surface: #14161f;
-  --surface-2: #191c27;
-  --surface-hover: #1e212e;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  color-scheme: light dark;
 
-  /* Text */
-  --text: #f3f4f8;
-  --text-dim: #9aa1b4;
-  --text-faint: #656c80;
+  /* Raw Light / Dark palette pairs */
+  --bg-light: #f6f7fb;
+  --bg-dark: #09090c;
+  --bg-elevated-light: #edf0f7;
+  --bg-elevated-dark: #111117;
+  --surface-light: #ffffff;
+  --surface-dark: #14151d;
+  --surface-2-light: #f1f4f9;
+  --surface-2-dark: #1c1e28;
+  --surface-hover-light: #e7ecf5;
+  --surface-hover-dark: #232634;
 
-  /* Brand accent — violet to cyan */
-  --accent: #8b7bff;
-  --accent-2: #22d3ee;
-  --accent-soft: rgba(139, 123, 255, 0.14);
-  --accent-gradient: linear-gradient(135deg, #8b7bff 0%, #6c5ce7 50%, #22d3ee 130%);
+  --border-light: rgba(15, 23, 42, 0.09);
+  --border-dark: rgba(255, 255, 255, 0.08);
+  --border-strong-light: rgba(15, 23, 42, 0.18);
+  --border-strong-dark: rgba(255, 255, 255, 0.16);
 
-  /* Semantic status colors */
-  --ok: #22c55e;
-  --ok-soft: rgba(34, 197, 94, 0.14);
-  --warn: #f5b300;
-  --warn-soft: rgba(245, 179, 0, 0.14);
-  --danger: #ef4444;
-  --danger-soft: rgba(239, 68, 68, 0.14);
-  --orange: #fb923c;
-  --orange-soft: rgba(251, 146, 60, 0.14);
+  --text-light: #0f172a;
+  --text-dark: #f4f5f9;
+  --text-dim-light: #475569;
+  --text-dim-dark: #9ca3b8;
+  --text-faint-light: #64748b;
+  --text-faint-dark: #6b7288;
+
+  --accent-light: #4f46e5;
+  --accent-dark: #818cf8;
+  --accent-2-light: #0284c7;
+  --accent-2-dark: #22d3ee;
+  --accent-soft-light: rgba(79, 70, 229, 0.10);
+  --accent-soft-dark: rgba(129, 140, 248, 0.15);
+
+  --ok-light: #15803d;
+  --ok-dark: #34d399;
+  --ok-soft-light: rgba(21, 128, 61, 0.11);
+  --ok-soft-dark: rgba(52, 211, 153, 0.14);
+
+  --warn-light: #b45309;
+  --warn-dark: #fbbf24;
+  --warn-soft-light: rgba(217, 119, 6, 0.12);
+  --warn-soft-dark: rgba(251, 191, 36, 0.14);
+
+  --danger-light: #dc2626;
+  --danger-dark: #f87171;
+  --danger-soft-light: rgba(220, 38, 38, 0.10);
+  --danger-soft-dark: rgba(248, 113, 113, 0.14);
+
+  --orange-light: #c2410c;
+  --orange-dark: #fb923c;
+  --orange-soft-light: rgba(234, 88, 12, 0.11);
+  --orange-soft-dark: rgba(251, 146, 60, 0.14);
+
+  --info-light: #2563eb;
+  --info-dark: #60a5fa;
+  --info-soft-light: rgba(37, 99, 235, 0.10);
+  --info-soft-dark: rgba(96, 165, 250, 0.14);
+
+  --header-bg-light: rgba(255, 255, 255, 0.84);
+  --header-bg-dark: rgba(9, 9, 12, 0.78);
+  --backdrop-light: rgba(15, 23, 42, 0.45);
+  --backdrop-dark: rgba(0, 0, 0, 0.72);
+  --canvas-bg-light: #e8ecf4;
+  --canvas-bg-dark: #07080d;
+  --error-text-light: #dc2626;
+  --error-text-dark: #fca5a5;
+  --gold-text-light: #b45309;
+  --gold-text-dark: #fef08a;
+  --scrollbar-track-light: transparent;
+  --scrollbar-track-dark: transparent;
+  --scrollbar-thumb-light: rgba(15, 23, 42, 0.24);
+  --scrollbar-thumb-dark: rgba(255, 255, 255, 0.2);
+
+  /* Fallback assignments (Light base + prefers-color-scheme: dark below) */
+  --bg: var(--bg-light);
+  --bg-elevated: var(--bg-elevated-light);
+  --surface: var(--surface-light);
+  --surface-2: var(--surface-2-light);
+  --surface-hover: var(--surface-hover-light);
+  --border: var(--border-light);
+  --border-strong: var(--border-strong-light);
+  --text: var(--text-light);
+  --text-dim: var(--text-dim-light);
+  --text-faint: var(--text-faint-light);
+  --accent: var(--accent-light);
+  --accent-2: var(--accent-2-light);
+  --accent-soft: var(--accent-soft-light);
+  --ok: var(--ok-light);
+  --ok-soft: var(--ok-soft-light);
+  --warn: var(--warn-light);
+  --warn-soft: var(--warn-soft-light);
+  --danger: var(--danger-light);
+  --danger-soft: var(--danger-soft-light);
+  --orange: var(--orange-light);
+  --orange-soft: var(--orange-soft-light);
+  --info: var(--info-light);
+  --info-soft: var(--info-soft-light);
+  --header-bg: var(--header-bg-light);
+  --backdrop: var(--backdrop-light);
+  --canvas-bg: var(--canvas-bg-light);
+  --error-text: var(--error-text-light);
+  --gold-text: var(--gold-text-light);
+  --scrollbar-track: var(--scrollbar-track-light);
+  --scrollbar-thumb: var(--scrollbar-thumb-light);
+
+  /* Non-color / gradient / shadow tokens (light base) */
+  --accent-gradient: linear-gradient(135deg, #4f46e5 0%, #6366f1 55%, #0284c7 130%);
+  --btn-primary-text: #ffffff;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -16px rgba(15, 23, 42, 0.12);
+  --shadow-pop: 0 10px 26px -10px rgba(79, 70, 229, 0.28);
+  --aurora-a: rgba(79, 70, 229, 0.09);
+  --aurora-b: rgba(2, 132, 199, 0.07);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 
   /* Shape & motion */
   --radius-sm: 10px;
@@ -43,8 +126,118 @@
   --radius-lg: 22px;
   --radius-pill: 999px;
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 20px 40px -20px rgba(0, 0, 0, 0.6);
-  --shadow-pop: 0 12px 28px -10px rgba(0, 0, 0, 0.55);
+
+  /* Reflect <meta name="color-scheme"> manual toggle override */
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+    --accent-gradient: linear-gradient(135deg, #818cf8 0%, #6366f1 50%, #22d3ee 130%);
+    --btn-primary-text: #09090c;
+    --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 20px 44px -22px rgba(0, 0, 0, 0.72);
+    --shadow-pop: 0 12px 30px -10px rgba(0, 0, 0, 0.6);
+    --aurora-a: rgba(129, 140, 248, 0.16);
+    --aurora-b: rgba(34, 211, 238, 0.10);
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239ca3b8' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+    --accent-gradient: linear-gradient(135deg, #4f46e5 0%, #6366f1 55%, #0284c7 130%);
+    --btn-primary-text: #ffffff;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -16px rgba(15, 23, 42, 0.12);
+    --shadow-pop: 0 10px 26px -10px rgba(79, 70, 229, 0.28);
+    --aurora-a: rgba(79, 70, 229, 0.09);
+    --aurora-b: rgba(2, 132, 199, 0.07);
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  /* Fallback for browsers without light-dark() + non-color dark defaults when following OS dark */
+  @media (prefers-color-scheme: dark) {
+    --bg: var(--bg-dark);
+    --bg-elevated: var(--bg-elevated-dark);
+    --surface: var(--surface-dark);
+    --surface-2: var(--surface-2-dark);
+    --surface-hover: var(--surface-hover-dark);
+    --border: var(--border-dark);
+    --border-strong: var(--border-strong-dark);
+    --text: var(--text-dark);
+    --text-dim: var(--text-dim-dark);
+    --text-faint: var(--text-faint-dark);
+    --accent: var(--accent-dark);
+    --accent-2: var(--accent-2-dark);
+    --accent-soft: var(--accent-soft-dark);
+    --ok: var(--ok-dark);
+    --ok-soft: var(--ok-soft-dark);
+    --warn: var(--warn-dark);
+    --warn-soft: var(--warn-soft-dark);
+    --danger: var(--danger-dark);
+    --danger-soft: var(--danger-soft-dark);
+    --orange: var(--orange-dark);
+    --orange-soft: var(--orange-soft-dark);
+    --info: var(--info-dark);
+    --info-soft: var(--info-soft-dark);
+    --header-bg: var(--header-bg-dark);
+    --backdrop: var(--backdrop-dark);
+    --canvas-bg: var(--canvas-bg-dark);
+    --error-text: var(--error-text-dark);
+    --gold-text: var(--gold-text-dark);
+    --scrollbar-track: var(--scrollbar-track-dark);
+    --scrollbar-thumb: var(--scrollbar-thumb-dark);
+
+    &:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+      --accent-gradient: linear-gradient(135deg, #818cf8 0%, #6366f1 50%, #22d3ee 130%);
+      --btn-primary-text: #09090c;
+      --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 20px 44px -22px rgba(0, 0, 0, 0.72);
+      --shadow-pop: 0 12px 30px -10px rgba(0, 0, 0, 0.6);
+      --aurora-a: rgba(129, 140, 248, 0.16);
+      --aurora-b: rgba(34, 211, 238, 0.10);
+      --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239ca3b8' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    }
+  }
+
+  /* Modern CSS light-dark() tokens — automatically follow color-scheme */
+  @supports (color: light-dark(white, black)) {
+    --bg: light-dark(var(--bg-light), var(--bg-dark));
+    --bg-elevated: light-dark(var(--bg-elevated-light), var(--bg-elevated-dark));
+    --surface: light-dark(var(--surface-light), var(--surface-dark));
+    --surface-2: light-dark(var(--surface-2-light), var(--surface-2-dark));
+    --surface-hover: light-dark(var(--surface-hover-light), var(--surface-hover-dark));
+    --border: light-dark(var(--border-light), var(--border-dark));
+    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+    --text: light-dark(var(--text-light), var(--text-dark));
+    --text-dim: light-dark(var(--text-dim-light), var(--text-dim-dark));
+    --text-faint: light-dark(var(--text-faint-light), var(--text-faint-dark));
+    --accent: light-dark(var(--accent-light), var(--accent-dark));
+    --accent-2: light-dark(var(--accent-2-light), var(--accent-2-dark));
+    --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+    --ok: light-dark(var(--ok-light), var(--ok-dark));
+    --ok-soft: light-dark(var(--ok-soft-light), var(--ok-soft-dark));
+    --warn: light-dark(var(--warn-light), var(--warn-dark));
+    --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
+    --danger: light-dark(var(--danger-light), var(--danger-dark));
+    --danger-soft: light-dark(var(--danger-soft-light), var(--danger-soft-dark));
+    --orange: light-dark(var(--orange-light), var(--orange-dark));
+    --orange-soft: light-dark(var(--orange-soft-light), var(--orange-soft-dark));
+    --info: light-dark(var(--info-light), var(--info-dark));
+    --info-soft: light-dark(var(--info-soft-light), var(--info-soft-dark));
+    --header-bg: light-dark(var(--header-bg-light), var(--header-bg-dark));
+    --backdrop: light-dark(var(--backdrop-light), var(--backdrop-dark));
+    --canvas-bg: light-dark(var(--canvas-bg-light), var(--canvas-bg-dark));
+    --error-text: light-dark(var(--error-text-light), var(--error-text-dark));
+    --gold-text: light-dark(var(--gold-text-light), var(--gold-text-dark));
+    --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+    --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
+  }
+
+  accent-color: var(--accent);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* Legacy WebKit scrollbar fallback only when standard scrollbar-color is unsupported */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 10px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-faint); }
 }
 
 * {
@@ -52,10 +245,6 @@
   margin: 0;
   padding: 0;
   font-family: "Inter", "Noto Sans Thai", sans-serif;
-}
-
-html {
-  color-scheme: dark;
 }
 
 body {
@@ -68,99 +257,116 @@ body {
   position: relative;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s var(--ease), color 0.2s var(--ease);
 }
 
-/* Ambient aurora glow — the one signature flourish, shared by every
-   page so the whole system feels like one continuous surface. Fixed
-   and behind everything, very low opacity, never intercepts clicks. */
+/* Subtle top ambient glow — refined for both obsidian dark & crisp white modes */
 body::before {
   content: "";
   position: fixed;
-  top: -20%;
+  top: -22%;
   left: 50%;
   translate: -50% 0;
-  width: min(1100px, 140vw);
-  height: 620px;
+  width: min(1120px, 140vw);
+  height: 580px;
   background:
-    radial-gradient(closest-side, rgba(139, 123, 255, 0.16), transparent 70%),
-    radial-gradient(closest-side at 70% 30%, rgba(34, 211, 238, 0.10), transparent 65%);
+    radial-gradient(closest-side, var(--aurora-a), transparent 70%),
+    radial-gradient(closest-side at 72% 30%, var(--aurora-b), transparent 65%);
   pointer-events: none;
   z-index: 0;
-  filter: blur(10px);
+  filter: blur(18px);
 }
 
 ::selection {
   background: var(--accent);
-  color: #0a0a0f;
+  color: var(--btn-primary-text);
 }
 
-/* Scrollbar (webkit) */
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 10px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-faint); }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 a { color: inherit; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 /* ---------------- Header ---------------- */
 header {
   width: 100%;
-  padding: 18px 40px;
+  padding: 14px 36px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
   border-bottom: 1px solid var(--border);
-  background: rgba(8, 9, 13, 0.7);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--header-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: 20;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .badge {
   background: var(--accent-gradient);
-  color: #0a0a0f;
+  color: var(--btn-primary-text);
   font-weight: 800;
-  padding: 6px 14px;
+  padding: 5px 13px;
   border-radius: var(--radius-pill);
-  font-size: 0.95rem;
-  letter-spacing: 0.02em;
-  box-shadow: 0 6px 18px -6px rgba(139, 123, 255, 0.55);
+  font-size: 0.9rem;
+  letter-spacing: 0.03em;
+  box-shadow: 0 6px 18px -6px rgba(79, 70, 229, 0.45);
 }
 
 .version {
-  font-size: 1.05rem;
-  font-weight: 700;
+  font-size: 1.02rem;
+  font-weight: 800;
   color: var(--text);
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
 }
 
 .welcome-msg {
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   font-weight: 600;
   color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
 }
 
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 24px;
+  margin-left: auto;
 }
 
 .nav-link {
   color: var(--text-dim);
   text-decoration: none;
-  font-size: 0.98rem;
-  font-weight: 500;
+  font-size: 0.94rem;
+  font-weight: 600;
   cursor: pointer;
+  padding: 4px 2px;
   transition: color 0.15s var(--ease);
 }
 
@@ -168,47 +374,143 @@ header {
   color: var(--text);
 }
 
+.nav-link-active,
+.nav-link-active-member {
+  color: var(--text);
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 2px;
+}
+
+/* Header right controls (Theme Toggle + Mobile Hamburger) */
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Theme Toggle Button — shows Light option in Dark mode, Dark option in Light mode */
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease), transform 0.12s var(--ease);
+}
+
+.theme-toggle-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.theme-toggle-btn:active {
+  transform: scale(0.97);
+}
+
+/* Pure CSS theme option branching (no JS needed to stay synced with OS) */
+.theme-opt-to-light,
+.theme-opt-to-dark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Light default -> show "Dark" switch option */
+.theme-opt-to-light { display: none; }
+.theme-opt-to-dark  { display: inline-flex; }
+
+/* When OS is dark (and not pinned to light) -> show "Light" switch option */
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-to-light {
+    display: inline-flex;
+  }
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-to-dark {
+    display: none;
+  }
+}
+
+/* When explicitly pinned to dark -> show "Light" switch option */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-to-light {
+  display: inline-flex;
+}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-to-dark {
+  display: none;
+}
+
+/* When explicitly pinned to light -> show "Dark" switch option */
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-opt-to-light {
+  display: none;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-opt-to-dark {
+  display: inline-flex;
+}
+
 /* ---------------- Mobile Navigation Hamburger Menu ---------------- */
 .nav-toggle {
   display: none;
-  background: transparent;
-  border: none;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
   color: var(--text);
-  font-size: 1.4rem;
+  font-size: 1.2rem;
   cursor: pointer;
-  padding: 6px 12px;
+  padding: 5px 11px;
   border-radius: var(--radius-sm);
-  transition: background 0.15s var(--ease);
+  transition: background-color 0.15s var(--ease);
 }
 
 .nav-toggle:hover {
-  background: var(--surface-2);
+  background: var(--surface-hover);
 }
 
 @media (max-width: 768px) {
   header {
-    padding: 14px 20px;
-    position: relative;
+    padding: 12px 16px;
+    flex-wrap: nowrap;
+  }
+
+  .welcome-msg {
+    display: none;
+  }
+
+  .theme-toggle-label {
+    display: none;
+  }
+
+  .theme-toggle-btn {
+    padding: 7px 9px;
   }
 
   .nav-toggle {
-    display: block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .nav-links {
     display: none;
     position: absolute;
-    top: 100%;
-    right: 16px;
-    left: 16px;
+    top: calc(100% + 6px);
+    right: 14px;
+    left: 14px;
+    margin-left: 0;
     background: var(--surface);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
-    padding: 16px 20px;
+    padding: 14px 18px;
     flex-direction: column;
     align-items: flex-start;
-    gap: 14px;
-    box-shadow: var(--shadow-pop);
+    gap: 10px;
+    box-shadow: var(--shadow-card);
     z-index: 99;
   }
 
@@ -219,7 +521,7 @@ header {
   .nav-link {
     width: 100%;
     padding: 8px 0;
-    font-size: 1.05rem;
+    font-size: 1rem;
     border-bottom: 1px solid var(--border);
   }
 
@@ -228,18 +530,18 @@ header {
   }
 }
 
-
 /* ---------------- Typography ---------------- */
 h1 {
-  font-size: 2.1rem;
+  font-size: 2rem;
   font-weight: 800;
-  letter-spacing: -0.02em;
-  margin-bottom: 10px;
+  letter-spacing: -0.03em;
+  margin-bottom: 8px;
+  color: var(--text);
 }
 
 .subtitle,
 .page-subtitle {
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 400;
   color: var(--text-dim);
 }
@@ -251,12 +553,12 @@ h1 {
 .btn-google {
   border: none;
   border-radius: var(--radius-pill);
-  padding: 13px 26px;
-  font-size: 1.05rem;
+  padding: 12px 24px;
+  font-size: 1rem;
   font-weight: 700;
   font-family: inherit;
   cursor: pointer;
-  color: #0a0a0f;
+  color: var(--btn-primary-text);
   background: var(--accent-gradient);
   transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease), opacity 0.15s var(--ease);
   box-shadow: var(--shadow-pop);
@@ -267,7 +569,7 @@ h1 {
 .btn-send:hover:not(:disabled),
 .btn-google:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 16px 34px -10px rgba(139, 123, 255, 0.55);
+  box-shadow: 0 14px 32px -10px rgba(79, 70, 229, 0.45);
 }
 
 .btn-primary:active:not(:disabled),
@@ -295,12 +597,12 @@ h1 {
   color: var(--text);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
-  padding: 12px 24px;
-  font-size: 1rem;
+  padding: 11px 22px;
+  font-size: 0.96rem;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.15s var(--ease), border-color 0.15s var(--ease), transform 0.1s var(--ease);
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease), transform 0.1s var(--ease);
   white-space: nowrap;
 }
 
@@ -319,14 +621,14 @@ h1 {
 .input-field {
   width: 100%;
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  padding: 15px 24px;
-  font-size: 1.05rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 13px 18px;
+  font-size: 1rem;
   color: var(--text);
   outline: none;
   text-align: center;
-  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), background 0.15s var(--ease);
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), background-color 0.15s var(--ease);
 }
 
 .input-field::placeholder {
@@ -334,13 +636,13 @@ h1 {
 }
 
 .input-field:focus {
-  background: var(--surface-hover);
+  background: var(--surface);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .error-text {
-  color: #ff8080;
+  color: var(--error-text);
   font-size: 0.92rem;
   min-height: 1.2em;
 }
@@ -351,7 +653,7 @@ h1 {
   border: 1px solid var(--border);
   width: 100%;
   border-radius: var(--radius-lg);
-  padding: 26px;
+  padding: 24px;
   box-shadow: var(--shadow-card);
 }
 
@@ -360,37 +662,36 @@ h1 {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   overflow-x: auto;
   padding-bottom: 4px;
-  scrollbar-width: thin;
 }
 
 .year-tab-btn {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
   color: var(--text-dim);
   border-radius: var(--radius-pill);
-  padding: 8px 16px;
-  font-size: 0.9rem;
-  font-weight: 500;
+  padding: 7px 16px;
+  font-size: 0.88rem;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.2s var(--ease);
+  transition: all 0.18s var(--ease);
 }
 
 .year-tab-btn:hover {
   background: var(--surface-hover);
   color: var(--text);
-  border-color: var(--border-strong);
+  border-color: var(--accent);
 }
 
 .year-tab-btn.active {
   background: var(--accent-gradient);
-  color: #ffffff;
+  color: var(--btn-primary-text);
   border-color: transparent;
-  box-shadow: 0 4px 12px rgba(139, 123, 255, 0.25);
-  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+  font-weight: 700;
 }
 
 /* ---------------- Footer ---------------- */
@@ -415,4 +716,20 @@ h1 {
   text-decoration: underline;
 }
 
+/* ---------------- Forced Colors Mode (High Contrast) ---------------- */
+@media (forced-colors: active) {
+  .card,
+  .theme-toggle-btn,
+  .year-tab-btn,
+  .btn-primary,
+  .btn-secondary,
+  .input-field {
+    border: 1px solid ButtonText;
+  }
 
+  .year-tab-btn.active,
+  .nav-link-active,
+  .nav-link-active-member {
+    outline: 2px solid Highlight;
+  }
+}

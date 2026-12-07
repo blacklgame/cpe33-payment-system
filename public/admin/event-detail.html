@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script src="../theme-init.js"></script>
   <title>รายละเอียดกิจกรรม — CPE33</title>
   <meta name="description" content="รายการรายรับ-รายจ่ายของกิจกรรม CPE33">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -49,61 +51,102 @@
 
     <p id="loadingText" style="opacity:0.7;">กำลังโหลดข้อมูล...</p>
 
-    <!-- ── 3 donut cards ── -->
-    <div class="donut-strip" id="donutStrip" style="display:none;">
-
-      <div class="donut-card card-income">
-        <div class="donut-svg-wrap">
-          <svg viewBox="0 0 42 42">
-            <circle class="donut-bg" cx="21" cy="21" r="15.915"/>
-            <circle class="donut-fg" cx="21" cy="21" r="15.915"
-                    id="donutFgIncome" stroke-dasharray="0 100" stroke-dashoffset="0"/>
-          </svg>
-          <div class="donut-center">
-            <span class="donut-pct" id="donutPctIncome">0%</span>
-            <span class="donut-sub">ของรวม</span>
+    <!-- ── Redesigned Analytics Dashboard (KPI Strip + Charts) ── -->
+    <section class="analytics-dashboard" id="donutStrip" style="display:none;" aria-label="สรุปการเงินของกิจกรรม">
+      <div class="kpi-strip">
+        <div class="kpi-card kpi-income">
+          <div class="kpi-top">
+            <span class="kpi-label">รายรับทั้งหมด</span>
+            <span class="kpi-icon" aria-hidden="true">↗</span>
+          </div>
+          <div class="kpi-amount" id="totalIncome">฿ 0.00</div>
+          <div class="kpi-meta">
+            <span class="kpi-badge kpi-badge-income" id="donutPctIncome">0%</span>
+            <span class="kpi-count" id="incomeCount">0 รายการ</span>
           </div>
         </div>
-        <div class="donut-label">รายรับทั้งหมด</div>
-        <div class="donut-amount" id="totalIncome">฿ 0.00</div>
-        <div class="donut-count" id="incomeCount">0 รายการ</div>
-      </div>
 
-      <div class="donut-card card-expense">
-        <div class="donut-svg-wrap">
-          <svg viewBox="0 0 42 42">
-            <circle class="donut-bg" cx="21" cy="21" r="15.915"/>
-            <circle class="donut-fg" cx="21" cy="21" r="15.915"
-                    id="donutFgExpense" stroke-dasharray="0 100" stroke-dashoffset="0"/>
-          </svg>
-          <div class="donut-center">
-            <span class="donut-pct" id="donutPctExpense">0%</span>
-            <span class="donut-sub">ของรวม</span>
+        <div class="kpi-card kpi-expense">
+          <div class="kpi-top">
+            <span class="kpi-label">รายจ่ายทั้งหมด</span>
+            <span class="kpi-icon" aria-hidden="true">↘</span>
+          </div>
+          <div class="kpi-amount" id="totalExpense">฿ 0.00</div>
+          <div class="kpi-meta">
+            <span class="kpi-badge kpi-badge-expense" id="donutPctExpense">0%</span>
+            <span class="kpi-count" id="expenseCount">0 รายการ</span>
           </div>
         </div>
-        <div class="donut-label">รายจ่ายทั้งหมด</div>
-        <div class="donut-amount" id="totalExpense">฿ 0.00</div>
-        <div class="donut-count" id="expenseCount">0 รายการ</div>
-      </div>
 
-      <div class="donut-card card-balance">
-        <div class="donut-svg-wrap">
-          <svg viewBox="0 0 42 42">
-            <circle class="donut-bg" cx="21" cy="21" r="15.915"/>
-            <circle class="donut-fg" cx="21" cy="21" r="15.915"
-                    id="donutFgBalance" stroke-dasharray="0 100" stroke-dashoffset="0"/>
-          </svg>
-          <div class="donut-center">
-            <span class="donut-pct" id="donutPctBalance">0%</span>
-            <span class="donut-sub">คงเหลือ</span>
+        <div class="kpi-card kpi-balance">
+          <div class="kpi-top">
+            <span class="kpi-label">ยอดคงเหลือสุทธิ</span>
+            <span class="kpi-icon" aria-hidden="true">◈</span>
+          </div>
+          <div class="kpi-amount" id="totalBalance">฿ 0.00</div>
+          <div class="kpi-meta">
+            <span class="kpi-badge kpi-badge-balance" id="donutPctBalance">0%</span>
+            <span class="kpi-count" id="totalCount">0 รายการ</span>
           </div>
         </div>
-        <div class="donut-label">จำนวนเงินตอนนี้</div>
-        <div class="donut-amount" id="totalBalance">฿ 0.00</div>
-        <div class="donut-count" id="totalCount">0 รายการ</div>
       </div>
 
-    </div>
+      <div class="charts-grid">
+        <div class="chart-panel">
+          <div class="chart-panel-header">
+            <h2 class="chart-panel-title">สัดส่วนเงินคงเหลือ &amp; รายจ่าย</h2>
+            <span class="chart-panel-sub">เฉพาะกิจกรรมนี้</span>
+          </div>
+          <div class="ring-chart-layout">
+            <div class="ring-svg-wrap" role="img" aria-label="กราฟวงแหวนแสดงสัดส่วนรายจ่ายและเงินคงเหลือของกิจกรรม">
+              <svg viewBox="0 0 120 120" class="ring-svg">
+                <circle class="ring-track" cx="60" cy="60" r="46" />
+                <circle class="ring-seg ring-seg-balance" id="ringBalance" cx="60" cy="60" r="46" stroke-dasharray="0 289.03" stroke-dashoffset="0" />
+                <circle class="ring-seg ring-seg-expense" id="ringExpense" cx="60" cy="60" r="46" stroke-dasharray="0 289.03" stroke-dashoffset="0" />
+              </svg>
+              <div class="ring-center">
+                <span class="ring-center-pct" id="ringCenterPct">0%</span>
+                <span class="ring-center-sub" id="ringCenterSub">คงเหลือ</span>
+              </div>
+            </div>
+            <div class="ring-legend">
+              <div class="legend-item">
+                <span class="legend-dot legend-dot-balance"></span>
+                <div class="legend-text">
+                  <span class="legend-name">เงินคงเหลือ</span>
+                  <strong class="legend-val" id="legendBalance">฿ 0.00</strong>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="legend-dot legend-dot-expense"></span>
+                <div class="legend-text">
+                  <span class="legend-name">รายจ่าย</span>
+                  <strong class="legend-val" id="legendExpense">฿ 0.00</strong>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="legend-dot legend-dot-income"></span>
+                <div class="legend-text">
+                  <span class="legend-name">รายรับ</span>
+                  <strong class="legend-val" id="legendIncome">฿ 0.00</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-panel">
+          <div class="chart-panel-header">
+            <h2 class="chart-panel-title">รายการยอดเงินสูงสุด</h2>
+            <div class="bar-legend-inline">
+              <span><i class="dot-in"></i>รับ</span>
+              <span><i class="dot-out"></i>จ่าย</span>
+            </div>
+          </div>
+          <div class="bar-chart-list" id="txBarChart"></div>
+        </div>
+      </div>
+    </section>
 
     <!-- ── Transaction list section ── -->
     <div class="section-header" id="txSectionHeader" style="display:none;">

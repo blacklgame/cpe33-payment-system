@@ -178,33 +178,38 @@ async function loadMonths() {
     markAdminSeen();
     mainContent.style.display = "flex";
 
-    const { users, months, monthlyPayments } = await res.json();
-    totalStudentCount = users.length;
+    const { users, payments, months, monthlyPayments } = await res.json();
+    const terminatedNuids = new Set(
+      (payments || []).filter((p) => p && p.studentStatus === "termination").map((p) => p.id)
+    );
+    totalStudentCount = users.filter((u) => !terminatedNuids.has(u.id)).length;
 
     loadingText.textContent = "";
     monthForm.style.display = "flex";
 
-    renderMonths(months || [], monthlyPayments || {});
+    renderMonths(months || [], monthlyPayments || {}, terminatedNuids);
   } catch (err) {
     console.error("Failed to load months:", err);
     loadingText.textContent = "โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง";
   }
 }
 
-function computeMonthStats(monthId, monthlyPayments) {
+function computeMonthStats(monthDef, monthlyPayments, terminatedNuids = new Set()) {
+  const monthId = monthDef.id;
   let paidCount = 0;
   let totalCollected = 0;
   let pendingCount = 0;
   let totalPending = 0;
 
-  Object.values(monthlyPayments).forEach((byMonth) => {
+  Object.entries(monthlyPayments).forEach(([nuid, byMonth]) => {
+    if (terminatedNuids.has(nuid)) return;
     const record = byMonth[monthId];
     if (!record) return;
-    const target = record.targetAmount || record.amount || 0;
+    const target = record.targetAmount || record.amount || monthDef.amount || 0;
     const paidAmt = typeof record.paidAmount === "number" ? record.paidAmount : (record.paid ? target : 0);
     totalCollected += paidAmt;
 
-    if (record.paid || paidAmt >= target && target > 0) {
+    if (record.paid || (paidAmt >= target && target > 0)) {
       paidCount += 1;
     } else if (record.reviewStatus === "pending") {
       pendingCount += 1;
@@ -217,7 +222,7 @@ function computeMonthStats(monthId, monthlyPayments) {
 
 let selectedAdminYearFilter = null;
 
-function renderMonths(months, monthlyPayments) {
+function renderMonths(months, monthlyPayments, terminatedNuids = new Set()) {
   if (months.length === 0) {
     totalsCard.style.display = "none";
     monthsContainer.innerHTML = '<p class="empty-months-note">ยังไม่มีเดือนที่สร้างไว้ กรอกฟอร์มด้านบนเพื่อเพิ่มเดือนแรก</p>';
@@ -230,7 +235,7 @@ function renderMonths(months, monthlyPayments) {
   let grandPending = 0;
 
   months.forEach((m) => {
-    const stats = computeMonthStats(m.id, monthlyPayments);
+    const stats = computeMonthStats(m, monthlyPayments, terminatedNuids);
     grandCollected += stats.totalCollected;
     grandPending += stats.totalPending;
   });
@@ -261,7 +266,7 @@ function renderMonths(months, monthlyPayments) {
     allBtn.textContent = "ทั้งหมด";
     allBtn.addEventListener("click", () => {
       selectedAdminYearFilter = "all";
-      renderMonths(months, monthlyPayments);
+      renderMonths(months, monthlyPayments, terminatedNuids);
     });
     tabsBar.appendChild(allBtn);
   }
@@ -273,7 +278,7 @@ function renderMonths(months, monthlyPayments) {
     yrBtn.textContent = `ปี ${yr}`;
     yrBtn.addEventListener("click", () => {
       selectedAdminYearFilter = yr;
-      renderMonths(months, monthlyPayments);
+      renderMonths(months, monthlyPayments, terminatedNuids);
     });
     tabsBar.appendChild(yrBtn);
   });
@@ -286,7 +291,7 @@ function renderMonths(months, monthlyPayments) {
 
   monthsContainer.innerHTML = "";
   filteredMonths.forEach((m) => {
-    const stats = computeMonthStats(m.id, monthlyPayments);
+    const stats = computeMonthStats(m, monthlyPayments, terminatedNuids);
     monthsContainer.appendChild(buildMonthCard(m, stats));
   });
 }

@@ -1,7 +1,7 @@
 const admin = require("firebase-admin");
 const { checkIsAdmin } = require("../_lib/admins");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
-const { monthIdOf, labelOf } = require("../_lib/months");
+const { monthIdOf, labelOf, updateMonthsPaidCounts } = require("../_lib/months");
 const { writeAuditLog } = require("../_lib/audit");
 
 /* ------------------------------------------------------------
@@ -115,10 +115,11 @@ module.exports = async function handler(request, response) {
     // If month price was updated, update existing student records for this month
     if (existing.exists) {
       const userMonthsSnap = await db.collectionGroup("months").get();
-      const batch = db.batch();
+      let batch = db.batch();
       let batchCount = 0;
 
-      userMonthsSnap.docs.forEach((docSnap) => {
+      for (const docSnap of userMonthsSnap.docs) {
+        if (!docSnap.ref.parent.parent) continue; // skip top-level /months/{id} doc itself
         if (docSnap.id === monthId) {
           const data = docSnap.data();
           const mPaid = typeof data.paidAmount === "number" ? data.paidAmount : (data.paid ? (data.targetAmount || data.amount || 0) : 0);
@@ -136,12 +137,20 @@ module.exports = async function handler(request, response) {
             { merge: true }
           );
           batchCount++;
+
+          if (batchCount >= 450) {
+            await batch.commit();
+            batch = db.batch();
+            batchCount = 0;
+          }
         }
-      });
+      }
 
       if (batchCount > 0) {
         await batch.commit();
       }
+
+      await updateMonthsPaidCounts(db);
     }
 
     await writeAuditLog(db, existing.exists ? "update_month" : "create_month", email, {

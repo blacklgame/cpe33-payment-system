@@ -40,10 +40,21 @@ export function clearActivity() {
   } catch (_) { /* ignore */ }
 }
 
-// Automatically attach activity listeners on user interaction
+// Automatically attach throttled activity listeners on user interaction.
+// Never overwrite an already-expired timestamp so returning after inactivity
+// still triggers the session timeout check on page load.
 if (typeof window !== "undefined") {
+  let lastTouchTs = 0;
+  const ACTIVITY_THROTTLE_MS = 15_000;
+  const handleUserActivity = () => {
+    const now = Date.now();
+    if (now - lastTouchTs < ACTIVITY_THROTTLE_MS) return;
+    if (checkIsInactive()) return;
+    lastTouchTs = now;
+    touchActivity();
+  };
   ["mousemove", "keydown", "click", "scroll", "touchstart"].forEach((evt) => {
-    window.addEventListener(evt, () => touchActivity(), { passive: true });
+    window.addEventListener(evt, handleUserActivity, { passive: true });
   });
 }
 

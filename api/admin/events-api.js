@@ -47,8 +47,11 @@ module.exports = async function handler(req, res) {
 
     const decoded = await admin.auth().verifyIdToken(idToken);
     const email = (decoded.email || "").toLowerCase();
-    if (!(await checkIsAdmin(email))) {
-      res.status(403).json({ error: "Not an approved admin" });
+    const isGoogle = decoded.firebase && decoded.firebase.sign_in_provider === "google.com";
+    const isVerified = !!decoded.email_verified || isGoogle;
+
+    if (!isVerified || !(await checkIsAdmin(email))) {
+      res.status(403).json({ error: "Not an approved admin", email });
       return;
     }
 
@@ -357,7 +360,11 @@ module.exports = async function handler(req, res) {
         }
 
         await ref.update(updates);
-        await writeAuditLog(db, "update_event", email, { eventId, updates });
+        await writeAuditLog(db, "update_event", email, {
+          eventId,
+          ...(updates.name ? { name: updates.name } : {}),
+          ...(updates.emoji ? { emoji: updates.emoji } : {})
+        });
         res.status(200).json({ ok: true });
         return;
       }
@@ -368,8 +375,28 @@ module.exports = async function handler(req, res) {
         if (!eventId || !txId) {
           res.status(400).json({ error: "eventId and txId are required" }); return;
         }
-        if (note !== undefined && typeof note === "string" && note.trim().length > 300) {
-          res.status(400).json({ error: "note too long (max 300 characters)" }); return;
+        if (label !== undefined) {
+          if (typeof label !== "string" || label.trim().length === 0) {
+            res.status(400).json({ error: "label cannot be empty" }); return;
+          }
+          if (label.trim().length > 200) {
+            res.status(400).json({ error: "label too long (max 200 characters)" }); return;
+          }
+        }
+        if (note !== undefined && (typeof note !== "string" || note.trim().length > 300)) {
+          res.status(400).json({ error: "note must be a string up to 300 characters" }); return;
+        }
+        if (amount !== undefined) {
+          const parsedAmount = Number(amount);
+          if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > 10_000_000) {
+            res.status(400).json({ error: "amount must be a positive number up to 10,000,000" }); return;
+          }
+        }
+        if (quantity !== undefined) {
+          const parsedQty = Number(quantity);
+          if (!Number.isFinite(parsedQty) || parsedQty < 1 || parsedQty > 1000) {
+            res.status(400).json({ error: "quantity must be a number between 1 and 1000" }); return;
+          }
         }
 
         const eventRef = db.collection("events").doc(eventId);
@@ -396,17 +423,17 @@ module.exports = async function handler(req, res) {
           // 1. Rollback old values from the event counters
           const oldTotalAmount = Number(txData.totalAmount) || (Number(txData.amount) * Number(txData.quantity));
           if (txData.type === "income") {
-            totalIncome -= oldTotalAmount;
+            totalIncome = Math.max(0, totalIncome - oldTotalAmount);
             transactions_income_count = Math.max(0, transactions_income_count - 1);
           } else {
-            totalExpense -= oldTotalAmount;
+            totalExpense = Math.max(0, totalExpense - oldTotalAmount);
             transactions_expense_count = Math.max(0, transactions_expense_count - 1);
           }
 
           // 2. Derive updated values
           const updatedType = (type === "income" || type === "expense") ? type : txData.type;
-          const updatedAmount = amount !== undefined ? Number(amount) : txData.amount;
-          const updatedQty = quantity !== undefined ? Math.floor(Number(quantity)) : txData.quantity;
+          const updatedAmount = amount !== undefined ? Number(amount) : Number(txData.amount);
+          const updatedQty = quantity !== undefined ? Math.min(1000, Math.max(1, Math.floor(Number(quantity)))) : Number(txData.quantity || 1);
           const newTotalAmount = updatedAmount * updatedQty;
           finalTotalAmount = newTotalAmount;
 
@@ -606,6 +633,10 @@ module.exports = async function handler(req, res) {
 
     res.status(405).json({ error: "Method not allowed" });
   } catch (err) {
+    if (err.message === "Event not found" || err.message === "Transaction not found") {
+      res.status(404).json({ error: err.message });
+      return;
+    }
     console.error("Events consolidated API failed:", err);
     res.status(500).json({ error: "Internal server error" });
   }

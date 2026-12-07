@@ -96,8 +96,8 @@ main.terms-main {
 }
 
 .terms-highlight-box {
-  background: rgba(139, 123, 255, 0.08);
-  border: 1px solid rgba(139, 123, 255, 0.25);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
   border-radius: var(--radius-md);
   padding: 14px 18px;
   font-size: 0.9rem;
@@ -106,7 +106,7 @@ main.terms-main {
 }
 
 .terms-highlight-box strong {
-  color: #fef08a;
+  color: var(--gold-text);
 }
 
 .terms-footer-nav {
@@ -122,7 +122,7 @@ main.terms-main {
   gap: 8px;
   padding: 10px 20px;
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   color: var(--text);
   font-size: 0.9rem;
@@ -133,8 +133,8 @@ main.terms-main {
 
 .btn-back-home:hover {
   background: var(--surface-hover);
-  border-color: var(--border-strong);
-  color: #fff;
+  border-color: var(--accent);
+  color: var(--text);
   transform: translateY(-1px);
 }
 

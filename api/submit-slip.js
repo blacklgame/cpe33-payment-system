@@ -114,6 +114,10 @@ module.exports = async function handler(request, response) {
 
     const monthlyRef = paymentRef.collection("months").doc(monthId);
     const monthlySnap = await monthlyRef.get();
+    if (monthlySnap.exists && monthlySnap.data().reviewStatus === "pending") {
+      response.status(409).json({ error: "This month already has a slip pending review" });
+      return;
+    }
     if (monthlySnap.exists && monthlySnap.data().paid) {
       response.status(409).json({ error: "This month is already marked as paid" });
       return;
@@ -139,7 +143,7 @@ module.exports = async function handler(request, response) {
 
     const validPaymentMode = ["full", "installment", "all"].includes(paymentMode) ? paymentMode : "full";
     let parsedAmountPaid = Number(amountPaid);
-    if (isNaN(parsedAmountPaid) || parsedAmountPaid <= 0) {
+    if (!Number.isFinite(parsedAmountPaid) || parsedAmountPaid <= 0) {
       parsedAmountPaid = Number(monthSnap.data().amount || 0);
     }
 
@@ -155,6 +159,8 @@ module.exports = async function handler(request, response) {
         amount: monthSnap.data().amount,
         targetAmount: monthSnap.data().amount,
         submittedAt: admin.firestore.FieldValue.serverTimestamp(),
+        verifiedAmount: admin.firestore.FieldValue.delete(),
+        allocations: admin.firestore.FieldValue.delete(),
         approvedBy: admin.firestore.FieldValue.delete(),
         approvedAt: admin.firestore.FieldValue.delete(),
         rejectedBy: admin.firestore.FieldValue.delete(),

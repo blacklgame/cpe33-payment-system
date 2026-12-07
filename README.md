@@ -8,7 +8,7 @@
 
 A modern, high-security **Class Dues (ค่าสาขา) Ledger & Event Treasury System** built for **CPE33** computer engineering students at Naresuan University.
 
-The system allows students to manage monthly dues with flexible payment modes (Full, Installment, Multi-Month Payoff), and provides admins with a **Fast-Approval Slip Review Engine**, multi-receipt event treasury tracking, interactive lightbox tools (zoom & 90° rotation), and immutable server-side audit logging.
+The system features a **Modern Dark & White Dual-Theme UI** (with 1-click theme switching and zero-FOUC persistence), flexible student payment modes (Full, Installment, Multi-Month Payoff), live cohort completion tracking, redesigned **Event Treasury Analytics Charts**, a **Fast-Approval Slip Review Engine**, multi-receipt lightbox viewing, and immutable server-side audit logging.
 
 Built for maximum efficiency on **Vercel** (strictly 11 Serverless Functions under the 12-function Hobby limit), **Firebase** (Auth + Firestore), and **Cloudinary** (Signed Image Storage).
 
@@ -16,45 +16,48 @@ Built for maximum efficiency on **Vercel** (strictly 11 Serverless Functions und
 
 ## ✨ Key Features
 
-### 💳 1. Monthly Dues & Flexible Student Payments ("ค่าสาขา")
+### 🎨 1. Modern Dark & White Dual-Theme UI
+- **Obsidian Dark & Crisp White Modes**: Cohesive modern styling across every admin and student page using CSS `color-scheme` + `light-dark()` tokens with automatic system preference detection.
+- **1-Click Theme Switcher**: Persistent Light/Dark toggle button in the navigation header on all pages, synced across open browser tabs via `localStorage` + `storage` events.
+- **Zero-FOUC & CSP-Compliant**: Synchronous `theme-init.js` applies saved preferences before first paint without requiring `'unsafe-inline'` scripts.
+- **Adaptive Components**: Bank account & PromptPay QR card, status badges, modals, charts, and lightbox canvases automatically adjust for high readability in both dark and light modes.
+
+### 💳 2. Monthly Dues & Flexible Student Payments ("ค่าสาขา")
 - 🔵 **Option 1: จ่ายเต็มเดือนนี้ (Pay Full for This Month)** — Pay the exact dues for the selected month.
 - 🟠 **Option 2: ผ่อนจ่ายเดือนนี้ (Installment for This Month)** — Enter a custom partial payment amount (e.g. 30.00 THB out of 60.00 THB) with dynamic remaining balance calculation.
 - 🟣 **Option 3: จ่ายเหมาทุกเดือน (Pay All Unpaid Months at Once)** — Automatically sums all unpaid/remaining balances across all open months (e.g. 60 + 60 + 30 = 150.00 THB) for single-slip debt payoff.
-- 📱 **Official K PLUS Joint Thai QR Payment**: Embedded KBank PromptPay QR code for the 3-student joint account (`xxx-x-x5805-x`), compatible with mobile banking across all Thai banks.
-- 📊 **Auto-Cascading Ledger**: When an admin approves a slip, backend transactions sequentially allocate funds to close out the **oldest unpaid balances first**.
-- 📈 **Batch Goal Progress Bar**: Real-time animated completion tracker on the student status page (`/stats`), displaying cohort payment percentages (e.g. `จ่ายแล้ว 52/60 คน (86%)`) with responsive threshold tinting.
+- 📱 **Official K PLUS Joint Thai QR Payment**: Embedded KBank PromptPay QR code for the 3-student joint account (`xxx-x-x5805-x`) with 1-click QR image download and account number copy.
+- 📊 **Auto-Cascading Ledger**: When an admin approves a slip using the admin-verified amount, backend transactions sequentially allocate funds to close out the **oldest unpaid balances first** and record full multi-month allocations for accurate reversals.
+- 📈 **Live Cohort Progress Bar (`/stats`)**: Real-time multi-segment progress bar (Paid / Pending / Partial / Unpaid) powered by `/api/events/list?action=batch-progress`, counting all active students in the roster (excluding terminated accounts) with a per-month selector dropdown and automatic Firestore count self-healing.
 
-### ⚡ 2. Fast-Approval Mode for Admins (⚡ โหมดตรวจสลิปด่วน)
-- **Sequential Review Modal**: Rapidly review pending student payment slips one-by-one without page reloads.
-- **Top Action Area**: Verified amount input, Approve (`Enter`), Reject (`Del`), and Next/Previous navigation (`←`/`→`) placed prominently at the top of the review card.
+### 📊 3. Redesigned Event Treasury Analytics ("คลังเงินกิจกรรม")
+- **3 KPI Summary Cards**: Clean overview of **Total Income (รายรับทั้งหมด)**, **Total Expense (รายจ่ายทั้งหมด)**, and **Net Balance (ยอดคงเหลือสุทธิ)** with cashflow share badges and transaction counts.
+- **Ring Cashflow Chart**: Thin-ring SVG donut chart visualizing remaining balance vs. spent ratio with a structured Baht legend.
+- **Horizontal Breakdown Bar Charts**:
+  - **Events Overview** (Admin & Student): Compares Income vs. Expense side-by-side across Monthly Dues and top events.
+  - **Event Detail** (Admin): Highlights the highest-value income and expense items within the selected event.
+
+### ⚡ 4. Fast-Approval Mode for Admins (⚡ โหมดตรวจสลิปด่วน)
+- **Sequential Review Modal**: Rapidly review all pending payment slips one-by-one without page reloads (enumerates every individual pending slip across all months in `"ALL"` mode).
+- **Verified Amount & Partial Payment Context**: Displays student-declared amount, month target, and prior partial payment/remaining balance alongside the admin-verified amount input.
+- **Zoomable & Rotatable Slip Canvas**: 90° rotation, 50%–300% zoom with scrollable inspection, full-tab link, and loading fade between slips.
 - **Desktop & Mobile Optimized**:
   - **Keyboard Shortcuts**: <kbd>Enter</kbd> to Approve, <kbd>Del</kbd> to Reject, <kbd>←</kbd> / <kbd>→</kbd> to navigate, <kbd>R</kbd> to rotate slip, and <kbd>Esc</kbd> to close.
   - **Mobile Touch Gestures**: Swipe left/right on the slip canvas to flip between pending slips.
-- **Real-Time Queue Management**: Approving or rejecting instantly removes the item from the queue and advances to the next student with quiet background database synchronization.
+- **Instant Queue & Background Sync**: Approving or rejecting immediately advances to the next slip and refreshes the dashboard in the background.
 
-### 🧾 3. Multi-Photo Receipts for Event Treasury
-- **Income & Expense Receipt Attachments**: Admins can attach multiple receipts per transaction (e.g., store tax receipt + bank transfer slip).
-- **Drag & Drop Upload Zone**: Client-side preview grid with instant image removal (`✕`) and file validation (JPG/PNG/WEBP up to 10MB).
-- **Cloudinary Lifecycle Management**: Deleted/updated receipts are automatically purged from Cloudinary storage to prevent orphaned files.
-- **100% Backward Compatible**: Seamlessly supports legacy transactions with single `receiptUrl` attributes.
+### 🧾 5. Multi-Photo Receipts & Interactive Lightbox Viewer
+- **Multi-Receipt Attachments**: Admins can attach multiple receipts (JPG/PNG/WEBP up to 10MB) per income or expense transaction via drag & drop, with automatic Cloudinary cleanup on deletion/edit.
+- **Interactive Lightbox (`/admin/event-detail.html` & `/logined/events.html`)**: Includes ↺/↻ 90° rotation, ➕/➖ zoom (50%–300%), thumbnail strip navigation, full-resolution tab link, keyboard shortcuts, and mobile swipe gestures.
 
-### 🔍 4. Interactive Lightbox Viewer (Zoom & Rotate)
-- **Badged Transactions**: Items with attached receipts display interactive `🧾 ใบเสร็จ (X)` badges.
-- **Full Control Toolbar**:
-  - **Rotation**: ↺ Rotate Left (90°) & ↻ Rotate Right (90°) for sideways receipt photos.
-  - **Zoom**: ➕ Zoom In, ➖ Zoom Out, `100%` Reset.
-  - **Gallery Strip**: Interactive thumbnail carousel at the bottom for instant photo switching.
-  - **Full-Screen Link**: Direct link to inspect original high-resolution images in a new tab.
-  - **Mobile Swipe & Shortcuts**: Swipe left/right to navigate images, or use <kbd>←</kbd>/<kbd>→</kbd>, <kbd>R</kbd>, <kbd>+</kbd>/<kbd>-</kbd>, and <kbd>Esc</kbd>.
+### 🛡️ 6. Admin Dashboard, Filters & Exports
+- **"จ่ายทุกเดือน (รวมทุกเดือน)" & Per-Month Views**: Review combined summaries or scope actions to a specific billing month.
+- **Live Filter Buttons**: Instant filtering by **All (ทั้งหมด)**, **Pending (รอตรวจสอบ)**, **Paid (จ่ายแล้ว)**, **Installment (ผ่อนจ่าย)**, and **Unpaid (ยังไม่จ่าย)**.
+- **Month-Scoped Status Controls**: Override student status (`normal`, `partial`, `unpaid`, `termination`) accurately scoped to the selected month (or `ALL`) with immutable `/auditLog` entries.
+- **📋 1-Click Unpaid Reminder Copier**: Formats a ready-to-paste announcement message with unpaid student IDs, names, and payment link for LINE OpenChat or Discord.
+- **📥 Client-Side CSV Export**: Instant UTF-8 BOM CSV exports on both the Admin Dashboard and Event Detail page.
 
-### 🛡️ 5. Admin Dashboard & Ledger Filters
-- **"จ่ายทุกเดือน (รวมทุกเดือน)" View**: View all student ledger summaries across all months at once.
-- **Live Filter Buttons**: Instant client-side filtering by **All (ทั้งหมด)**, **Pending (รอตรวจสอบ)**, **Paid (จ่ายแล้ว)**, **Installment (ผ่อนจ่าย)**, and **Unpaid (ยังไม่จ่าย)**.
-- **📋 1-Click Unpaid Reminder Copier**: Dynamically formats an announcement message with student IDs, names, and dues link ready to paste directly into LINE OpenChat or Discord.
-- **📥 Client-Side CSV Export**: Instant UTF-8 BOM CSV exports on both the Admin Dashboard (all students' payment breakdown) and Event Detail page (income/expense treasury transactions).
-- **Audited Status Overrides**: Manual status adjustments and note changes immutably logged to Firestore `/auditLog`.
-
-### ⚡ 6. Vercel Serverless Architecture
+### ⚡ 7. Vercel Serverless Architecture
 - Strictly optimized to **11 Serverless Functions** (safely below Vercel's 12-function Hobby tier threshold).
 
 ---
@@ -152,14 +155,14 @@ All endpoints reside in `/api` and strictly comply with Vercel serverless bounds
 | `/api/mint-session` | `POST` | Public | Validates `@nu.ac.th` Google token & mints custom Firebase auth session |
 | `/api/sign-upload` | `POST` | Student | Issues signed Cloudinary upload ticket for `slips/{nuid}/{monthId}/...` |
 | `/api/submit-slip` | `POST` | Student | Submits pending slip with `paymentMode` (`full`, `installment`, `all`) & `amountPaid` |
-| `/api/admin/approve-slip` | `POST` | Admin | Approves slip and executes **Auto-Cascading Fund Allocation** across months |
-| `/api/admin/delete-slip` | `POST` | Admin | Deletes Cloudinary slip and resets student ledger balances across months |
+| `/api/admin/approve-slip` | `POST` | Admin | Approves slip using admin-verified amount and executes **Auto-Cascading Fund Allocation** across months |
+| `/api/admin/delete-slip` | `POST` | Admin | Deletes Cloudinary slip and precisely reverses multi-month allocations |
 | `/api/admin/list-data` | `POST` | Admin | Fetches roster, billing months, per-student monthly ledgers, and audit logs |
-| `/api/admin/set-status` | `POST` | Admin | Overrides student status (`normal`, `unpaid`, `termination`) |
-| `/api/admin/create-month` | `POST` | Admin | Creates or updates a billing month definition |
+| `/api/admin/set-status` | `POST` | Admin | Overrides student status (`normal`, `partial`, `unpaid`, `termination`) scoped to selected month or `ALL` |
+| `/api/admin/create-month` | `POST` | Admin | Creates, updates, or deletes a billing month definition |
 | `/api/admin/check-admin` | `POST` | Admin | Verifies if authenticated email is in approved admin list |
-| `/api/admin/events-api` | `POST` | Admin | Manages events, transactions, signed upload tickets, and receipt attachments |
-| `/api/events/list` | `GET` | Public | Returns public event treasury summaries with attached receipts |
+| `/api/admin/events-api` | `GET`/`POST`/`PUT`/`DELETE` | Admin | Manages events, transactions, signed upload tickets, and receipt attachments |
+| `/api/events/list` | `GET` | Authenticated | Returns event treasury summaries (`default`) or live cohort payment progress (`?action=batch-progress`) |
 
 ---
 

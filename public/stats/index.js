@@ -94,7 +94,7 @@ if (!raw) {
     const targetAmount = record?.targetAmount || record?.amount || m.amount || 0;
     const paidAmount = record?.paidAmount || (record?.paid ? targetAmount : 0);
     const remainingBalance = Math.max(0, targetAmount - paidAmount);
-    const paid = !!(record?.paid || paidAmount >= targetAmount);
+    const paid = !!(record?.paid || (targetAmount > 0 && paidAmount >= targetAmount));
     const reviewStatus = record?.reviewStatus || null;
 
     return { targetAmount, paidAmount, remainingBalance, paid, reviewStatus };
@@ -115,10 +115,11 @@ if (!raw) {
         Promise.all([
           getDoc(doc(db, "payments", user.id)),
           getDocs(collection(db, "months")),
-          getDocs(collection(db, "payments", user.id, "months"))
+          getDocs(collection(db, "payments", user.id, "months")),
+          fetchLiveBatchProgress()
         ])
       )
-      .then(([paymentSnap, monthsSnap, monthlySnap]) => {
+      .then(([paymentSnap, monthsSnap, monthlySnap, liveBatchMonths]) => {
         const payment = paymentSnap.exists() ? paymentSnap.data() : null;
         const override = payment && payment.studentStatus === "termination" ? "termination" : null;
 
@@ -150,11 +151,16 @@ if (!raw) {
           slipLink.classList.add("show");
         }
 
-        renderBatchProgress(months);
+        renderBatchProgress(months, liveBatchMonths);
         renderMonthsList(months, statusByMonth);
       })
       .catch((err) => {
         console.error("Failed to load payment status:", err);
+        if (err.message === "Session expired due to inactivity" || err.message === "User not signed in") {
+          sessionStorage.removeItem("cpe33_user");
+          window.location.href = "../index.html";
+          return;
+        }
         statusBadge.textContent = "โหลดข้อมูลไม่สำเร็จ";
         statusBadge.className = "status-pill status-unpaid";
         statusCard.className = "status-card card-unpaid";
@@ -172,45 +178,137 @@ if (!raw) {
     loadStatsData();
   })();
 
-  // ── Batch Progress Bar ────────────────────────────────────────
+  // ── Batch Progress Bar (live cohort counts across all active students) ──
   const batchProgressCard = document.getElementById("batchProgressCard");
   const batchProgressTitle = document.getElementById("batchProgressTitle");
+  const batchMonthSelect = document.getElementById("batchMonthSelect");
   const batchProgressPct = document.getElementById("batchProgressPct");
+  const batchProgressBar = document.getElementById("batchProgressBar");
   const batchProgressFill = document.getElementById("batchProgressFill");
+  const batchProgressPendingFill = document.getElementById("batchProgressPendingFill");
+  const batchProgressPartialFill = document.getElementById("batchProgressPartialFill");
   const batchProgressSub = document.getElementById("batchProgressSub");
+  const batchProgressBreakdown = document.getElementById("batchProgressBreakdown");
 
-  function renderBatchProgress(months) {
-    if (!batchProgressCard || !months || months.length === 0) return;
+  let batchProgressMonths = [];
+  let selectedBatchMonthId = null;
 
-    // Pick the latest month that has aggregate data
-    const monthWithCount = months.find((m) => typeof m.paidCount === "number" && typeof m.totalUsers === "number");
-    if (!monthWithCount) {
+  async function fetchLiveBatchProgress() {
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) return null;
+      let token = await currentUser.getIdToken();
+      let res = await fetch("/api/events/list?action=batch-progress", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.status === 401) {
+        token = await currentUser.getIdToken(true);
+        res = await fetch("/api/events/list?action=batch-progress", {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+      }
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => null);
+      return data && Array.isArray(data.months) ? data.months : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function renderSelectedBatchMonth() {
+    if (!batchProgressCard || batchProgressMonths.length === 0) {
+      if (batchProgressCard) batchProgressCard.style.display = "none";
+      return;
+    }
+
+    const monthData =
+      batchProgressMonths.find((m) => m.id === selectedBatchMonthId) ||
+      batchProgressMonths[0];
+
+    if (!monthData || !monthData.totalUsers) {
       batchProgressCard.style.display = "none";
       return;
     }
 
-    const paid = monthWithCount.paidCount || 0;
-    const total = monthWithCount.totalUsers || 0;
-    if (total === 0) {
-      batchProgressCard.style.display = "none";
-      return;
+    const total = Number(monthData.totalUsers) || 0;
+    const paid = Number(monthData.paidCount) || 0;
+    const pending = Number(monthData.pendingCount) || 0;
+    const partial = Number(monthData.partialCount) || 0;
+    const unpaid = typeof monthData.unpaidCount === "number"
+      ? monthData.unpaidCount
+      : Math.max(0, total - paid - pending - partial);
+
+    const paidPct = Math.min(100, Math.max(0, Math.round((paid / total) * 100)));
+    const pendingPct = Math.min(100 - paidPct, Math.max(0, Math.round((pending / total) * 100)));
+    const partialPct = Math.min(100 - paidPct - pendingPct, Math.max(0, Math.round((partial / total) * 100)));
+    const monthLabel = monthData.label || monthData.id;
+
+    batchProgressTitle.textContent = `📊 ความคืบหน้าของรุ่น`;
+    batchProgressPct.textContent = `${paidPct}%`;
+    if (batchProgressBar) batchProgressBar.setAttribute("aria-valuenow", String(paidPct));
+
+    batchProgressSub.textContent = `${monthLabel} · จ่ายแล้ว ${paid} / ${total} คน · ยังไม่จ่าย ${Math.max(0, total - paid)} คน`;
+
+    if (batchProgressBreakdown) {
+      const chips = [
+        `<span class="bp-chip bp-chip-paid">✓ จ่ายแล้ว ${paid}</span>`
+      ];
+      if (pending > 0) chips.push(`<span class="bp-chip bp-chip-pending">⏳ รอตรวจ ${pending}</span>`);
+      if (partial > 0) chips.push(`<span class="bp-chip bp-chip-partial">◐ ผ่อนจ่าย ${partial}</span>`);
+      chips.push(`<span class="bp-chip bp-chip-unpaid">○ ยังไม่จ่าย ${unpaid}</span>`);
+      batchProgressBreakdown.innerHTML = chips.join("");
     }
-
-    const pct = Math.round((paid / total) * 100);
-    const monthLabel = monthWithCount.label || monthWithCount.id;
-
-    batchProgressTitle.textContent = `📊 ค่าสาขา ${monthLabel}`;
-    batchProgressPct.textContent = `${pct}%`;
-    batchProgressSub.textContent = `จ่ายแล้ว ${paid} / ${total} คน · ยังไม่จ่าย ${total - paid} คน`;
 
     requestAnimationFrame(() => {
-      batchProgressFill.style.width = pct + "%";
+      batchProgressFill.style.width = paidPct + "%";
       batchProgressFill.classList.remove("warn", "danger");
-      if (pct < 50) batchProgressFill.classList.add("danger");
-      else if (pct < 80) batchProgressFill.classList.add("warn");
+      if (paidPct < 50) batchProgressFill.classList.add("danger");
+      else if (paidPct < 80) batchProgressFill.classList.add("warn");
+
+      if (batchProgressPendingFill) batchProgressPendingFill.style.width = pendingPct + "%";
+      if (batchProgressPartialFill) batchProgressPartialFill.style.width = partialPct + "%";
     });
 
     batchProgressCard.style.display = "flex";
+  }
+
+  if (batchMonthSelect) {
+    batchMonthSelect.addEventListener("change", () => {
+      selectedBatchMonthId = batchMonthSelect.value;
+      renderSelectedBatchMonth();
+    });
+  }
+
+  function renderBatchProgress(months, liveMonths = null) {
+    if (!batchProgressCard) return;
+
+    const source = (Array.isArray(liveMonths) && liveMonths.length > 0)
+      ? liveMonths
+      : (months || []).filter((m) => typeof m.paidCount === "number" && typeof m.totalUsers === "number" && m.totalUsers > 0);
+
+    if (source.length === 0) {
+      batchProgressCard.style.display = "none";
+      return;
+    }
+
+    batchProgressMonths = source;
+    if (!selectedBatchMonthId || !batchProgressMonths.some((m) => m.id === selectedBatchMonthId)) {
+      selectedBatchMonthId = batchProgressMonths[0].id;
+    }
+
+    if (batchMonthSelect) {
+      batchMonthSelect.innerHTML = "";
+      batchProgressMonths.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = m.label || m.id;
+        batchMonthSelect.appendChild(opt);
+      });
+      batchMonthSelect.value = selectedBatchMonthId;
+      batchMonthSelect.style.display = batchProgressMonths.length > 0 ? "inline-block" : "none";
+    }
+
+    renderSelectedBatchMonth();
   }
 
   let selectedStatsYear = null;

@@ -57,7 +57,7 @@
 }
 
 .status-text.error {
-  color: #ff8080;
+  color: var(--error-text);
 }
 
 /* --- Overall totals --- */
@@ -150,7 +150,7 @@
 }
 
 .month-edit-btn {
-  color: #3b82f6;
+  color: var(--info);
   background: none;
   border: none;
   font-family: inherit;
@@ -169,7 +169,7 @@
 }
 
 .month-delete-btn {
-  color: #ff6b6b;
+  color: var(--danger);
   background: none;
   border: none;
   font-family: inherit;

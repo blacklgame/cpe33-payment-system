@@ -2,6 +2,7 @@ const admin = require("firebase-admin");
 const { checkIsAdmin } = require("../_lib/admins");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
 const { isValidNuid } = require("../_lib/validate");
+const { isValidMonthId, updateMonthsPaidCounts } = require("../_lib/months");
 const { writeAuditLog } = require("../_lib/audit");
 
 const VALID_STATUSES = ["normal", "termination", "unpaid", "partial"];
@@ -63,6 +64,19 @@ module.exports = async function handler(request, response) {
       response.status(400).json({ error: "Invalid status" });
       return;
     }
+    if (monthId !== undefined && monthId !== null && monthId !== "ALL" && !isValidMonthId(monthId)) {
+      response.status(400).json({ error: "Invalid monthId" });
+      return;
+    }
+
+    let pAmt = null;
+    if (status === "partial") {
+      pAmt = Number(paidAmount);
+      if (!Number.isFinite(pAmt) || pAmt < 0) {
+        response.status(400).json({ error: "Invalid or missing paidAmount for partial status" });
+        return;
+      }
+    }
 
     const db = admin.firestore();
 
@@ -83,14 +97,71 @@ module.exports = async function handler(request, response) {
       { merge: true }
     );
 
+    // If status is "normal", mark selected month (or all months) as paid
+    if (status === "normal") {
+      if (monthId && monthId !== "ALL") {
+        const userMonthRef = paymentRef.collection("months").doc(monthId);
+        const [userMonthSnap, monthDefSnap] = await Promise.all([
+          userMonthRef.get(),
+          db.collection("months").doc(monthId).get()
+        ]);
+
+        let mTarget = 0;
+        if (userMonthSnap.exists) {
+          const data = userMonthSnap.data();
+          mTarget = data.targetAmount || data.amount || 0;
+        }
+        if (mTarget <= 0 && monthDefSnap.exists) {
+          mTarget = monthDefSnap.data().amount || 0;
+        }
+
+        await userMonthRef.set(
+          {
+            targetAmount: mTarget,
+            paidAmount: mTarget,
+            remainingBalance: 0,
+            paid: true,
+            reviewStatus: "approved",
+            approvedBy: email,
+            approvedAt: admin.firestore.FieldValue.serverTimestamp()
+          },
+          { merge: true }
+        );
+      } else {
+        const [monthsSnap, userMonthsSnap] = await Promise.all([
+          db.collection("months").get(),
+          paymentRef.collection("months").get()
+        ]);
+        const userMonthsMap = {};
+        userMonthsSnap.docs.forEach((d) => { userMonthsMap[d.id] = d.data(); });
+
+        const batch = db.batch();
+        monthsSnap.docs.forEach((mDoc) => {
+          const mId = mDoc.id;
+          const uData = userMonthsMap[mId] || {};
+          const mTarget = uData.targetAmount || uData.amount || mDoc.data().amount || 0;
+          batch.set(
+            paymentRef.collection("months").doc(mId),
+            {
+              targetAmount: mTarget,
+              paidAmount: mTarget,
+              remainingBalance: 0,
+              paid: true,
+              reviewStatus: "approved",
+              approvedBy: email,
+              approvedAt: admin.firestore.FieldValue.serverTimestamp()
+            },
+            { merge: true }
+          );
+        });
+        if (monthsSnap.size > 0) {
+          await batch.commit();
+        }
+      }
+    }
+
     // If status is "partial", record custom paidAmount onto month subcollection doc(s)
     if (status === "partial") {
-      const pAmt = Number(paidAmount);
-      if (!Number.isFinite(pAmt) || pAmt < 0) {
-        response.status(400).json({ error: "Invalid or missing paidAmount for partial status" });
-        return;
-      }
-
       if (monthId && monthId !== "ALL") {
         const userMonthRef = paymentRef.collection("months").doc(monthId);
         const userMonthSnap = await userMonthRef.get();
@@ -127,13 +198,16 @@ module.exports = async function handler(request, response) {
           await paymentRef.set({ studentStatus: "normal" }, { merge: true });
         }
       } else {
-        // Cascade paidAmount across open months ordered oldest to newest
-        const monthsSnap = await db.collection("months").get();
+        // Cascade paidAmount across open months ordered oldest to newest;
+        // zero out any remaining months that previously had a paid balance.
+        const [monthsSnap, userMonthsSnap] = await Promise.all([
+          db.collection("months").get(),
+          paymentRef.collection("months").get()
+        ]);
         const allMonths = monthsSnap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
           .sort((a, b) => a.id.localeCompare(b.id));
 
-        const userMonthsSnap = await paymentRef.collection("months").get();
         const userMonthsMap = {};
         userMonthsSnap.docs.forEach((d) => {
           userMonthsMap[d.id] = d.data();
@@ -141,6 +215,7 @@ module.exports = async function handler(request, response) {
 
         let fundsRemaining = pAmt;
         const batch = db.batch();
+        let writeCount = 0;
 
         for (const mDef of allMonths) {
           const mId = mDef.id;
@@ -148,66 +223,84 @@ module.exports = async function handler(request, response) {
           const mTarget = uData.targetAmount || uData.amount || mDef.amount || 0;
           const mRef = paymentRef.collection("months").doc(mId);
 
-          if (fundsRemaining <= 0) break;
-
-          const allocated = Math.min(fundsRemaining, mTarget);
-          fundsRemaining -= allocated;
+          const allocated = fundsRemaining > 0 ? Math.min(fundsRemaining, mTarget) : 0;
+          fundsRemaining = Math.max(0, fundsRemaining - allocated);
           const isPaid = allocated >= mTarget && mTarget > 0;
           const rem = Math.max(0, mTarget - allocated);
 
-          batch.set(
-            mRef,
-            {
-              targetAmount: mTarget,
-              paidAmount: allocated,
-              remainingBalance: rem,
-              paid: isPaid,
-              reviewStatus: "approved",
-              approvedBy: email,
-              approvedAt: admin.firestore.FieldValue.serverTimestamp()
-            },
-            { merge: true }
-          );
+          const hadExistingBalance = !!(uData.paid || (typeof uData.paidAmount === "number" && uData.paidAmount > 0));
+          if (allocated > 0 || hadExistingBalance) {
+            batch.set(
+              mRef,
+              {
+                targetAmount: mTarget,
+                paidAmount: allocated,
+                remainingBalance: rem,
+                paid: isPaid,
+                reviewStatus: allocated > 0 ? "approved" : "rejected",
+                approvedBy: email,
+                approvedAt: admin.firestore.FieldValue.serverTimestamp()
+              },
+              { merge: true }
+            );
+            writeCount++;
+          }
         }
 
-        await batch.commit();
+        if (writeCount > 0) {
+          await batch.commit();
+        }
       }
     }
 
-    // If status is set to "unpaid", reset month docs as well so ledger reflects unpaid
+    // If status is set to "unpaid", reset ONLY the selected month (or all months if monthId === "ALL" / omitted)
     if (status === "unpaid") {
       const monthsSubcollRef = paymentRef.collection("months");
-      const userMonthsSnap = await monthsSubcollRef.get();
-      const batch = db.batch();
-
-      userMonthsSnap.docs.forEach((d) => {
-        const data = d.data();
-        const mTarget = data.targetAmount || data.amount || 0;
-        batch.set(
-          monthsSubcollRef.doc(d.id),
-          {
-            paid: false,
-            paidAmount: 0,
-            remainingBalance: mTarget,
-            reviewStatus: "rejected",
-            slipUrl: admin.firestore.FieldValue.delete(),
-            slipPublicId: admin.firestore.FieldValue.delete(),
-            fileName: admin.firestore.FieldValue.delete(),
-            amountPaid: admin.firestore.FieldValue.delete(),
-            paymentMode: admin.firestore.FieldValue.delete(),
-            approvedBy: admin.firestore.FieldValue.delete(),
-            approvedAt: admin.firestore.FieldValue.delete(),
-            rejectedAt: admin.firestore.FieldValue.serverTimestamp(),
-            rejectedBy: email
-          },
-          { merge: true }
-        );
+      const resetPayload = (mTarget) => ({
+        paid: false,
+        paidAmount: 0,
+        remainingBalance: mTarget,
+        reviewStatus: "rejected",
+        slipUrl: admin.firestore.FieldValue.delete(),
+        slipPublicId: admin.firestore.FieldValue.delete(),
+        fileName: admin.firestore.FieldValue.delete(),
+        amountPaid: admin.firestore.FieldValue.delete(),
+        verifiedAmount: admin.firestore.FieldValue.delete(),
+        paymentMode: admin.firestore.FieldValue.delete(),
+        allocations: admin.firestore.FieldValue.delete(),
+        approvedBy: admin.firestore.FieldValue.delete(),
+        approvedAt: admin.firestore.FieldValue.delete(),
+        rejectedAt: admin.firestore.FieldValue.serverTimestamp(),
+        rejectedBy: email
       });
 
-      await batch.commit();
+      if (monthId && monthId !== "ALL") {
+        const userMonthRef = monthsSubcollRef.doc(monthId);
+        const [userMonthSnap, monthDefSnap] = await Promise.all([
+          userMonthRef.get(),
+          db.collection("months").doc(monthId).get()
+        ]);
+        const existingData = userMonthSnap.exists ? userMonthSnap.data() : {};
+        const mTarget = existingData.targetAmount || existingData.amount || (monthDefSnap.exists ? monthDefSnap.data().amount || 0 : 0);
+        await userMonthRef.set(resetPayload(mTarget), { merge: true });
+      } else {
+        const userMonthsSnap = await monthsSubcollRef.get();
+        const batch = db.batch();
+
+        userMonthsSnap.docs.forEach((d) => {
+          const data = d.data();
+          const mTarget = data.targetAmount || data.amount || 0;
+          batch.set(monthsSubcollRef.doc(d.id), resetPayload(mTarget), { merge: true });
+        });
+
+        if (userMonthsSnap.size > 0) {
+          await batch.commit();
+        }
+      }
     }
 
     await writeAuditLog(db, "set_status", email, { nuid, studentStatus: status, paidAmount, monthId });
+    await updateMonthsPaidCounts(db);
 
     response.status(200).json({ ok: true });
   } catch (err) {

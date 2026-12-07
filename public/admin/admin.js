@@ -54,6 +54,7 @@ import {
   signInWithPopup
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
 import { auth } from "./firebase-admin.js";
+import { touchActivity } from "../auth-session.js";
 
 const signInBtn = document.querySelector(".btn-google");
 const btnIconWrapper = signInBtn.querySelector(".google-icon-wrapper");
@@ -210,14 +211,18 @@ signInBtn.addEventListener("click", async () => {
 
     const result = await signInWithPopup(auth, provider);
 
+    // Refresh activity timestamp before navigating so a previous session's
+    // stale inactivity timestamp doesn't immediately bounce the admin back to login.
+    touchActivity();
+
     // The real admin whitelist check happens on the server (dashboard.js
-    // calls /api/admin/check-admin before rendering anything). We just
+    // calls /api/admin/list-data before rendering anything). We just
     // redirect to the dashboard after a successful Google sign-in; the
     // dashboard will immediately bounce non-admins back here.
     window.location.href = "./dashboard.html";
   } catch (err) {
     console.error("Admin sign-in failed:", err);
-    errorText.textContent = describeError(err);
+    errorText.innerHTML = describeError(err);
     setSigningInState(false);
   }
 });

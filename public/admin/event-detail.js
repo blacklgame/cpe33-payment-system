@@ -29,10 +29,7 @@ const detailEmoji    = document.getElementById("detailEmoji");
 const detailName     = document.getElementById("detailName");
 const detailSubtitle = document.getElementById("detailSubtitle");
 
-// Donut refs
-const donutFgIncome  = document.getElementById("donutFgIncome");
-const donutFgExpense = document.getElementById("donutFgExpense");
-const donutFgBalance = document.getElementById("donutFgBalance");
+// KPI & Chart refs
 const donutPctIncome = document.getElementById("donutPctIncome");
 const donutPctExpense= document.getElementById("donutPctExpense");
 const donutPctBalance= document.getElementById("donutPctBalance");
@@ -42,6 +39,14 @@ const totalBalanceEl = document.getElementById("totalBalance");
 const incomeCountEl  = document.getElementById("incomeCount");
 const expenseCountEl = document.getElementById("expenseCount");
 const totalCountEl   = document.getElementById("totalCount");
+const ringBalance    = document.getElementById("ringBalance");
+const ringExpense    = document.getElementById("ringExpense");
+const ringCenterPct  = document.getElementById("ringCenterPct");
+const ringCenterSub  = document.getElementById("ringCenterSub");
+const legendBalance  = document.getElementById("legendBalance");
+const legendExpense  = document.getElementById("legendExpense");
+const legendIncome   = document.getElementById("legendIncome");
+const txBarChart     = document.getElementById("txBarChart");
 
 // Modal refs
 const txModal        = document.getElementById("txModal");
@@ -180,8 +185,13 @@ async function apiFetch(url, opts = {}) {
     });
   }
 
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || `HTTP ${res.status}`);
+    err.status = res.status;
+    err.email = data.email || "";
+    throw err;
+  }
   return data;
 }
 
@@ -229,19 +239,24 @@ async function loadEventDetail() {
     }
   } catch (err) {
     console.error(err);
-    if (err.message.includes("401") || err.message.includes("403")) {
-      location.href = "./login.html";
+    if (err.status === 401 || err.status === 403) {
+      const params = new URLSearchParams({ error: "forbidden" });
+      if (err.email) params.set("email", err.email);
+      location.href = "./login.html?" + params.toString();
     } else {
       loadingText.textContent = "เกิดข้อผิดพลาด: " + err.message;
     }
   }
 }
 
-// ── Donut chart ───────────────────────────────────────────────
-function setDonut(fgEl, pctEl, pct) {
-  const d = Math.max(0, Math.min(100, pct));
-  fgEl.setAttribute("stroke-dasharray", `${d < 1 ? 0 : d} ${100 - (d < 1 ? 0 : d)}`);
-  pctEl.textContent = Math.round(d) + "%";
+// ── Analytics Ring & Bar Chart ────────────────────────────────
+const RING_RADIUS = 46;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+function fmtCompact(n) {
+  if (Math.abs(n) >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M";
+  if (Math.abs(n) >= 1_000)    return (n / 1_000).toFixed(1) + "K";
+  return Number(n).toFixed(0);
 }
 
 function updateDonutCharts() {
@@ -255,14 +270,39 @@ function updateDonutCharts() {
     if (t.type === "expense") { totalExpense += t.totalAmount || 0; eCount++; }
   });
 
-  const balance = totalIncome - totalExpense;
-  const grand   = Math.max(totalIncome, totalExpense, 1);
+  const balance   = totalIncome - totalExpense;
+  const flowTotal = totalIncome + totalExpense;
+
+  const incomeSharePct  = flowTotal > 0 ? Math.round((totalIncome / flowTotal) * 100) : 0;
+  const expenseRatioPct = totalIncome > 0 ? Math.round((totalExpense / totalIncome) * 100) : (totalExpense > 0 ? 100 : 0);
+  const remainRatioPct  = totalIncome > 0 ? Math.max(0, Math.round((balance / totalIncome) * 100)) : 0;
+
+  const ringBase = Math.max(totalIncome, totalExpense, 0);
+  const balFrac = ringBase > 0 && balance > 0 ? Math.min(1, balance / ringBase) : 0;
+  const expFrac = ringBase > 0 && totalExpense > 0 ? Math.min(1 - balFrac, totalExpense / ringBase) : 0;
+  const balLen = balFrac * RING_CIRCUMFERENCE;
+  const expLen = expFrac * RING_CIRCUMFERENCE;
 
   requestAnimationFrame(() => {
-    setDonut(donutFgIncome,  donutPctIncome,  (totalIncome  / grand) * 100);
-    setDonut(donutFgExpense, donutPctExpense, (totalExpense / grand) * 100);
-    setDonut(donutFgBalance, donutPctBalance, balance < 0 ? 0 : (balance / grand) * 100);
+    if (ringBalance) {
+      ringBalance.setAttribute("stroke-dasharray", `${balLen.toFixed(2)} ${RING_CIRCUMFERENCE.toFixed(2)}`);
+      ringBalance.setAttribute("stroke-dashoffset", "0");
+    }
+    if (ringExpense) {
+      ringExpense.setAttribute("stroke-dasharray", `${expLen.toFixed(2)} ${RING_CIRCUMFERENCE.toFixed(2)}`);
+      ringExpense.setAttribute("stroke-dashoffset", (-balLen).toFixed(2));
+    }
   });
+
+  if (ringCenterPct) {
+    ringCenterPct.textContent = balance < 0 ? `−${Math.abs(Math.round((balance / (totalIncome || totalExpense || 1)) * 100))}%` : `${remainRatioPct}%`;
+    ringCenterPct.style.color = balance < 0 ? "var(--danger)" : "";
+  }
+  if (ringCenterSub) ringCenterSub.textContent = balance < 0 ? "ติดลบ" : "คงเหลือ";
+
+  if (donutPctIncome)  donutPctIncome.textContent  = `${incomeSharePct}% ของกระแสเงิน`;
+  if (donutPctExpense) donutPctExpense.textContent = `ใช้ไป ${expenseRatioPct}%`;
+  if (donutPctBalance) donutPctBalance.textContent = balance < 0 ? "ติดลบ" : `คงเหลือ ${remainRatioPct}%`;
 
   totalIncomeEl.textContent  = fmt(totalIncome);
   totalExpenseEl.textContent = fmt(totalExpense);
@@ -271,6 +311,44 @@ function updateDonutCharts() {
   incomeCountEl.textContent  = `${iCount} รายการ`;
   expenseCountEl.textContent = `${eCount} รายการ`;
   totalCountEl.textContent   = `${transactions.length} รายการรวม`;
+
+  if (legendBalance) legendBalance.textContent = fmt(balance);
+  if (legendExpense) legendExpense.textContent = fmt(totalExpense);
+  if (legendIncome)  legendIncome.textContent  = fmt(totalIncome);
+
+  if (txBarChart) {
+    txBarChart.innerHTML = "";
+    if (transactions.length === 0) {
+      txBarChart.innerHTML = '<div class="bar-chart-empty">ยังไม่มีรายการสำหรับแสดงกราฟ</div>';
+      return;
+    }
+
+    const topTx = transactions
+      .slice()
+      .sort((a, b) => (Number(b.totalAmount) || 0) - (Number(a.totalAmount) || 0))
+      .slice(0, 6);
+    const maxVal = Math.max(...topTx.map((t) => Number(t.totalAmount) || 0), 1);
+
+    topTx.forEach((tx) => {
+      const val = Number(tx.totalAmount) || 0;
+      const pct = Math.max(val > 0 ? 5 : 0, Math.round((val / maxVal) * 100));
+      const isInc = tx.type === "income";
+      const row = document.createElement("div");
+      row.className = "bar-row";
+      row.innerHTML = `
+        <div class="bar-row-head">
+          <span class="bar-row-label" title="${escapeHtml(tx.label || "")}">${escapeHtml(tx.label || "")}</span>
+          <span class="bar-row-nums">
+            <span class="${isInc ? "num-in" : "num-out"}">${isInc ? "+" : "−"}฿${fmtCompact(val)}</span>
+          </span>
+        </div>
+        <div class="bar-tracks">
+          <div class="bar-track"><div class="bar-fill ${isInc ? "bar-fill-in" : "bar-fill-out"}" style="width:${pct}%"></div></div>
+        </div>
+      `;
+      txBarChart.appendChild(row);
+    });
+  }
 }
 
 // ── Render transactions ───────────────────────────────────────
@@ -558,11 +636,12 @@ txQty.addEventListener("input",    updateAmountPreview);
 txModalSave.addEventListener("click", async () => {
   const label  = txLabel.value.trim();
   const amount = parseFloat(txAmount.value);
-  const qty    = parseInt(txQty.value, 10) || 1;
+  const qty    = parseInt(txQty.value, 10);
   const note   = txNote.value.trim();
 
-  if (!label)              { txModalStatus.textContent = "กรุณากรอกชื่อรายการ";     return; }
-  if (!amount || amount <= 0) { txModalStatus.textContent = "กรุณากรอกราคาที่ถูกต้อง"; return; }
+  if (!label)                                  { txModalStatus.textContent = "กรุณากรอกชื่อรายการ";            return; }
+  if (!Number.isFinite(amount) || amount <= 0) { txModalStatus.textContent = "กรุณากรอกราคาที่ถูกต้อง";        return; }
+  if (!Number.isInteger(qty) || qty < 1 || qty > 1000) { txModalStatus.textContent = "กรุณากรอกจำนวนระหว่าง 1 - 1,000"; return; }
 
   txModalSave.disabled = true;
   txModalStatus.textContent = "";
@@ -778,7 +857,9 @@ function openModal(overlay) {
 
 function closeModal(overlay) {
   overlay.classList.remove("open");
-  document.body.style.overflow = "";
+  if (!document.querySelector(".modal-overlay.open")) {
+    document.body.style.overflow = "";
+  }
 }
 
 document.addEventListener("keydown", (e) => {
@@ -859,19 +940,22 @@ function exportEventCsv() {
 
 const exportEventCsvBtnEl = document.getElementById("exportEventCsvBtn");
 if (exportEventCsvBtnEl) {
+  let exportEventCsvTimer = null;
+  const exportEventCsvOrig = exportEventCsvBtnEl.textContent.trim();
   exportEventCsvBtnEl.addEventListener("click", () => {
     exportEventCsv();
-    const orig = exportEventCsvBtnEl.textContent;
+    if (exportEventCsvTimer) clearTimeout(exportEventCsvTimer);
     exportEventCsvBtnEl.textContent = "✅ ดาวน์โหลดแล้ว";
     exportEventCsvBtnEl.classList.add("copied");
-    setTimeout(() => {
-      exportEventCsvBtnEl.textContent = orig;
+    exportEventCsvTimer = setTimeout(() => {
+      exportEventCsvBtnEl.textContent = exportEventCsvOrig;
       exportEventCsvBtnEl.classList.remove("copied");
+      exportEventCsvTimer = null;
     }, 2000);
   });
 }
 
-const lbCanvas = document.querySelector(".receipt-viewer-canvas");
+const lbCanvas = document.getElementById("receiptImgCanvas") || document.querySelector(".receipt-img-canvas");
 if (lbCanvas) {
   lbCanvas.addEventListener("touchstart", (e) => {
     if (e.touches.length === 1) {

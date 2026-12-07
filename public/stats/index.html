@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script src="../theme-init.js"></script>
   <title>Stat - Payment Status</title>
   <!-- Google Fonts: Inter & Noto Sans Thai -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -74,16 +76,22 @@
       </div>
     </div>
 
-    <!-- Batch progress bar: how many students in the whole cohort paid -->
+    <!-- Batch progress bar: live cohort payment stats across all active students -->
     <div class="batch-progress-card" id="batchProgressCard" style="display:none;">
       <div class="batch-progress-header">
-        <span class="batch-progress-title" id="batchProgressTitle">📊 ความคืบหน้าของรุ่น</span>
+        <div class="batch-progress-title-wrap">
+          <span class="batch-progress-title" id="batchProgressTitle">📊 ความคืบหน้าของรุ่น</span>
+          <select id="batchMonthSelect" class="batch-month-select" aria-label="เลือกเดือนดูความคืบหน้าของรุ่น" style="display:none;"></select>
+        </div>
         <span class="batch-progress-pct" id="batchProgressPct">0%</span>
       </div>
-      <div class="batch-progress-bar-wrap">
+      <div class="batch-progress-bar-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="batchProgressBar">
         <div class="batch-progress-bar-fill" id="batchProgressFill" style="width:0%"></div>
+        <div class="batch-progress-bar-pending" id="batchProgressPendingFill" style="width:0%"></div>
+        <div class="batch-progress-bar-partial" id="batchProgressPartialFill" style="width:0%"></div>
       </div>
       <div class="batch-progress-sub" id="batchProgressSub">กำลังโหลด...</div>
+      <div class="batch-progress-breakdown" id="batchProgressBreakdown"></div>
     </div>
     <!-- Per-month breakdown: one row per billing month an admin has
          created, with this student's own status/slip for it. -->

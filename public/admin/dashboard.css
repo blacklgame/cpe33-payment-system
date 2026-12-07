@@ -119,62 +119,62 @@ h1 {
   color: var(--text);
 }
 
-/* "ทั้งหมด" — accent purple when active */
+/* "ทั้งหมด" — accent gradient when active */
 .filter-btn-all.active {
   background: var(--accent-gradient);
-  color: #0a0a0f;
+  color: var(--btn-primary-text);
   border-color: transparent;
 }
 
 /* "รอตรวจสอบ" — amber */
 .filter-btn-pending {
   color: var(--warn);
-  border-color: rgba(245, 179, 0, 0.35);
-  background: rgba(245, 179, 0, 0.08);
+  border-color: color-mix(in oklab, var(--warn) 38%, transparent);
+  background: var(--warn-soft);
 }
-.filter-btn-pending:hover { background: rgba(245, 179, 0, 0.18); }
+.filter-btn-pending:hover { background: color-mix(in oklab, var(--warn) 20%, transparent); }
 .filter-btn-pending.active {
-  background: var(--warn);
-  color: #201900;
+  background: #f59e0b;
+  color: #1c1300;
   border-color: transparent;
 }
 
 /* "จ่ายแล้ว" — green */
 .filter-btn-paid {
-  color: #4ade80;
-  border-color: rgba(34, 197, 94, 0.35);
-  background: rgba(34, 197, 94, 0.08);
+  color: var(--ok);
+  border-color: color-mix(in oklab, var(--ok) 38%, transparent);
+  background: var(--ok-soft);
 }
-.filter-btn-paid:hover { background: rgba(34, 197, 94, 0.18); }
+.filter-btn-paid:hover { background: color-mix(in oklab, var(--ok) 20%, transparent); }
 .filter-btn-paid.active {
-  background: #22c55e;
-  color: #06120d;
+  background: #16a34a;
+  color: #ffffff;
   border-color: transparent;
 }
 
 /* "ผ่อนจ่าย" — blue */
 .filter-btn-partial {
-  color: #60a5fa;
-  border-color: rgba(59, 130, 246, 0.35);
-  background: rgba(59, 130, 246, 0.08);
+  color: var(--info);
+  border-color: color-mix(in oklab, var(--info) 38%, transparent);
+  background: var(--info-soft);
 }
-.filter-btn-partial:hover { background: rgba(59, 130, 246, 0.18); }
+.filter-btn-partial:hover { background: color-mix(in oklab, var(--info) 20%, transparent); }
 .filter-btn-partial.active {
-  background: #3b82f6;
-  color: #fff;
+  background: #2563eb;
+  color: #ffffff;
   border-color: transparent;
 }
 
 /* "ยังไม่จ่าย" — red */
 .filter-btn-unpaid {
-  color: #f87171;
-  border-color: rgba(239, 68, 68, 0.35);
-  background: rgba(239, 68, 68, 0.08);
+  color: var(--danger);
+  border-color: color-mix(in oklab, var(--danger) 38%, transparent);
+  background: var(--danger-soft);
 }
-.filter-btn-unpaid:hover { background: rgba(239, 68, 68, 0.18); }
+.filter-btn-unpaid:hover { background: color-mix(in oklab, var(--danger) 20%, transparent); }
 .filter-btn-unpaid.active {
-  background: #ef4444;
-  color: #fff;
+  background: #dc2626;
+  color: #ffffff;
   border-color: transparent;
 }
 
@@ -212,7 +212,7 @@ h1 {
 .page-btn:hover { border-color: var(--border-strong); color: var(--text); }
 .page-btn.active {
   background: var(--accent-gradient);
-  color: #0a0a0f;
+  color: var(--btn-primary-text);
   border-color: transparent;
 }
 .page-btn.active .page-range { opacity: 0.8; }
@@ -302,16 +302,16 @@ h1 {
 .status-pill option { color: #000000; background-color: #ffffff; text-align: left; }
 .status-pill:disabled { opacity: 0.6; cursor: wait; }
 
-.status-normal      { background: var(--ok);     box-shadow: 0 6px 16px -6px rgba(34,197,94,0.5); }
-.status-termination { background: var(--orange);  box-shadow: 0 6px 16px -6px rgba(251,146,60,0.5); }
-.status-unpaid      { background: var(--danger);  box-shadow: 0 6px 16px -6px rgba(239,68,68,0.5); }
-.status-pending     { background: var(--warn);    box-shadow: 0 6px 16px -6px rgba(245,179,0,0.5); color: #201900; }
-.status-partial     { background: #3b82f6;        box-shadow: 0 6px 16px -6px rgba(59,130,246,0.5); color: #ffffff; }
+.status-normal      { background: #16a34a; color: #ffffff; box-shadow: 0 6px 16px -6px rgba(22, 163, 74, 0.45); }
+.status-termination { background: #ea580c; color: #ffffff; box-shadow: 0 6px 16px -6px rgba(234, 88, 12, 0.45); }
+.status-unpaid      { background: #dc2626; color: #ffffff; box-shadow: 0 6px 16px -6px rgba(220, 38, 38, 0.45); }
+.status-pending     { background: #f59e0b; color: #1c1300; box-shadow: 0 6px 16px -6px rgba(245, 158, 11, 0.45); }
+.status-partial     { background: #2563eb; color: #ffffff; box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.45); }
 
 .partial-info-badge {
-  background: rgba(59, 130, 246, 0.12);
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  color: #60a5fa;
+  background: var(--info-soft);
+  border: 1px solid color-mix(in oklab, var(--info) 35%, transparent);
+  color: var(--info);
   padding: 6px 16px;
   border-radius: 20px;
   font-weight: 600;
@@ -331,7 +331,7 @@ h1 {
   justify-content: center;
   font-size: 1.3rem;
   font-weight: 800;
-  color: #0a0a0f;
+  color: var(--btn-primary-text);
   user-select: none;
 }
 
@@ -359,16 +359,16 @@ h1 {
   border-top: 1px solid var(--border);
 }
 
-/* View/Approve — outlined cyan */
+/* View/Approve — outlined sky */
 .action-btn-view {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
-  border: 1.5px solid rgba(99, 202, 237, 0.4);
-  background: rgba(99, 202, 237, 0.08);
-  color: #63caed;
+  border: 1.5px solid color-mix(in oklab, var(--accent-2) 45%, transparent);
+  background: color-mix(in oklab, var(--accent-2) 10%, transparent);
+  color: var(--accent-2);
   font-size: 0.82rem;
   font-weight: 700;
   font-family: inherit;
@@ -378,8 +378,8 @@ h1 {
   transition: all 0.15s var(--ease);
 }
 .action-btn-view:hover {
-  background: rgba(99, 202, 237, 0.2);
-  border-color: rgba(99, 202, 237, 0.7);
+  background: color-mix(in oklab, var(--accent-2) 20%, transparent);
+  border-color: var(--accent-2);
   text-decoration: none;
 }
 
@@ -390,9 +390,9 @@ h1 {
   gap: 5px;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
-  border: 1.5px solid rgba(59, 130, 246, 0.4);
-  background: rgba(59, 130, 246, 0.1);
-  color: #60a5fa;
+  border: 1.5px solid color-mix(in oklab, var(--info) 45%, transparent);
+  background: var(--info-soft);
+  color: var(--info);
   font-size: 0.82rem;
   font-weight: 700;
   font-family: inherit;
@@ -402,8 +402,8 @@ h1 {
   transition: all 0.15s var(--ease);
 }
 .action-btn-edit-partial:hover {
-  background: rgba(59, 130, 246, 0.22);
-  border-color: rgba(59, 130, 246, 0.8);
+  background: color-mix(in oklab, var(--info) 20%, transparent);
+  border-color: var(--info);
   text-decoration: none;
 }
 
@@ -414,9 +414,9 @@ h1 {
   gap: 5px;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
-  border: 1.5px solid rgba(34, 197, 94, 0.4);
-  background: rgba(34, 197, 94, 0.1);
-  color: #4ade80;
+  border: 1.5px solid color-mix(in oklab, var(--ok) 45%, transparent);
+  background: var(--ok-soft);
+  color: var(--ok);
   font-size: 0.82rem;
   font-weight: 700;
   font-family: inherit;
@@ -426,8 +426,8 @@ h1 {
   transition: all 0.15s var(--ease);
 }
 .action-btn-approve:hover {
-  background: rgba(34, 197, 94, 0.22);
-  border-color: rgba(34, 197, 94, 0.8);
+  background: color-mix(in oklab, var(--ok) 20%, transparent);
+  border-color: var(--ok);
 }
 
 /* Delete/Reject/Reset — red */
@@ -437,9 +437,9 @@ h1 {
   gap: 5px;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
-  border: 1.5px solid rgba(239, 68, 68, 0.35);
-  background: rgba(239, 68, 68, 0.07);
-  color: #f87171;
+  border: 1.5px solid color-mix(in oklab, var(--danger) 40%, transparent);
+  background: var(--danger-soft);
+  color: var(--danger);
   font-size: 0.82rem;
   font-weight: 700;
   font-family: inherit;
@@ -449,8 +449,8 @@ h1 {
   transition: all 0.15s var(--ease);
 }
 .action-btn-delete:hover {
-  background: rgba(239, 68, 68, 0.18);
-  border-color: rgba(239, 68, 68, 0.7);
+  background: color-mix(in oklab, var(--danger) 20%, transparent);
+  border-color: var(--danger);
   text-decoration: none;
 }
 
@@ -520,31 +520,28 @@ h1 {
   align-items: center;
   gap: 8px;
   padding: 7px 14px;
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(217, 119, 6, 0.35));
-  border: 1px solid rgba(245, 158, 11, 0.6);
+  background: var(--warn-soft);
+  border: 1px solid color-mix(in oklab, var(--warn) 55%, transparent);
   border-radius: var(--radius-sm);
-  color: #fef08a;
+  color: var(--warn);
   font-size: 0.9rem;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   font-family: inherit;
   transition: all 0.2s var(--ease);
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.15);
 }
 
 .btn-fast-review:hover {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.4), rgba(217, 119, 6, 0.5));
-  border-color: #f59e0b;
-  color: #fff;
+  background: color-mix(in oklab, var(--warn) 22%, transparent);
+  border-color: var(--warn);
   transform: translateY(-1px);
-  box-shadow: 0 0 16px rgba(245, 158, 11, 0.3);
 }
 
 .fast-review-badge {
   background: #f59e0b;
-  color: #1a1a1a;
+  color: #1a1200;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 800;
   padding: 1px 7px;
   border-radius: 9999px;
   min-width: 20px;
@@ -552,8 +549,70 @@ h1 {
 }
 
 /* ---------------------------------------------------------------
-   Fast Review Modal (โหมดตรวจสลิปด่วน)
+   Modal Base + Fast Review Modal (โหมดตรวจสลิปด่วน)
 --------------------------------------------------------------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 20px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease), visibility 0.2s var(--ease);
+}
+
+.modal-overlay.show,
+.modal-overlay.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: all;
+}
+
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  padding: 32px 30px 28px;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.7);
+  transform: scale(0.95) translateY(8px);
+  transition: transform 0.25s var(--ease);
+}
+
+.modal-overlay.show .modal,
+.modal-overlay.open .modal {
+  transform: scale(1) translateY(0);
+}
+
+.modal-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.88rem;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.field-label .input-field {
+  text-align: left;
+}
+
 .modal-fast-review {
   max-width: 980px;
   width: 95vw;
@@ -581,8 +640,8 @@ h1 {
 }
 
 .fast-review-close {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid var(--border);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
   color: var(--text-dim);
   font-size: 1.1rem;
   width: 34px;
@@ -596,8 +655,8 @@ h1 {
 }
 
 .fast-review-close:hover {
-  background: rgba(255, 255, 255, 0.18);
-  color: #fff;
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .fast-review-content {
@@ -614,7 +673,7 @@ h1 {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 10px;
@@ -630,10 +689,11 @@ h1 {
 }
 
 .fr-tool-btn {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
   color: var(--text);
   font-size: 0.82rem;
+  font-weight: 600;
   padding: 5px 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -643,16 +703,16 @@ h1 {
 }
 
 .fr-tool-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: var(--text-dim);
-  color: #fff;
+  background: var(--surface-hover);
+  border-color: var(--accent);
+  color: var(--text);
   text-decoration: none;
 }
 
 .fr-divider {
   width: 1px;
   height: 18px;
-  background: var(--border);
+  background: var(--border-strong);
   margin: 0 4px;
 }
 
@@ -667,8 +727,8 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  background: rgba(0, 0, 0, 0.5);
+  overflow: auto;
+  background: var(--canvas-bg);
   border-radius: var(--radius-sm);
   position: relative;
 }
@@ -677,9 +737,13 @@ h1 {
   max-width: 95%;
   max-height: 95%;
   object-fit: contain;
-  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), opacity 0.15s ease;
   transform-origin: center center;
   border-radius: 4px;
+}
+
+.fast-review-img.loading {
+  opacity: 0.2;
 }
 
 /* Right panel: Info & Actions */
@@ -699,24 +763,25 @@ h1 {
   line-height: 1.5;
   margin: 0;
   padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-2);
   border-radius: var(--radius-sm);
-  border: 1px dashed rgba(255, 255, 255, 0.15);
+  border: 1px dashed var(--border-strong);
   text-align: center;
 }
 
 .fr-shortcuts-hint kbd {
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 3px;
-  padding: 1px 5px;
-  font-size: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
   font-family: inherit;
-  color: #fff;
+  color: var(--text);
 }
 
 .fr-student-card {
-  background: var(--surface);
+  background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 12px 14px;
@@ -747,29 +812,28 @@ h1 {
 .fr-mode-tag {
   display: inline-block;
   font-size: 0.75rem;
-  font-weight: 600;
-  padding: 2px 8px;
+  font-weight: 700;
+  padding: 2px 9px;
   border-radius: 9999px;
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
-  border: 1px solid rgba(59, 130, 246, 0.3);
+  background: var(--info-soft);
+  color: var(--info);
+  border: 1px solid color-mix(in oklab, var(--info) 35%, transparent);
 }
 
 .fr-action-card {
-  background: var(--surface);
-  border: 1px solid rgba(245, 158, 11, 0.3);
+  background: var(--surface-2);
+  border: 1px solid color-mix(in oklab, var(--warn) 38%, transparent);
   border-radius: var(--radius-md);
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
 .fr-verified-input {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #fef08a;
+  color: var(--gold-text);
   padding: 10px 14px;
   letter-spacing: 0.5px;
 }
@@ -808,9 +872,9 @@ h1 {
 }
 
 .btn-fr-reject {
-  background: rgba(239, 68, 68, 0.12);
-  color: #f87171;
-  border: 1px solid rgba(239, 68, 68, 0.5);
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid color-mix(in oklab, var(--danger) 50%, transparent);
   border-radius: var(--radius-md);
   padding: 12px;
   font-size: 0.95rem;
@@ -821,9 +885,9 @@ h1 {
 }
 
 .btn-fr-reject:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.25);
-  border-color: #ef4444;
-  color: #fff;
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
   transform: translateY(-1px);
 }
 
@@ -842,24 +906,25 @@ h1 {
 }
 
 .btn-fr-nav {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
   color: var(--text-dim);
   border-radius: var(--radius-sm);
   padding: 8px 12px;
   font-size: 0.85rem;
+  font-weight: 600;
   cursor: pointer;
   font-family: inherit;
   transition: all 0.15s var(--ease);
 }
 
 .btn-fr-nav:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 .fr-amount-group {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 12px 14px;
@@ -881,7 +946,7 @@ h1 {
 
 .fr-amount-value {
   font-weight: 700;
-  color: #fef08a;
+  color: var(--gold-text);
   font-size: 0.95rem;
 }
 
@@ -889,15 +954,15 @@ h1 {
    Responsive
 --------------------------------------------------------------- */
 @media (max-width: 768px) {
-  header { flex-direction: column; gap: 12px; }
-
   .stat-row { flex-direction: column; gap: 8px; }
   .row-index { width: 100%; text-align: center; padding-top: 0; }
   .card-actions { justify-content: center; }
   .month-picker-row { flex-direction: column; align-items: stretch; }
   .month-picker-right { justify-content: space-between; }
-  .fast-review-content { flex-direction: column; }
-  .fast-review-canvas { min-height: 240px; }
+  .fast-review-content { flex-direction: column; overflow-y: auto; }
+  .fast-review-img-panel { flex: none; }
+  .fast-review-info-panel { flex: none; min-width: 0; overflow-y: visible; }
+  .fast-review-canvas { min-height: 240px; max-height: 45vh; }
 }
 
 /* ---------------------------------------------------------------
@@ -920,39 +985,37 @@ h1 {
   padding: 8px 16px;
   border-radius: var(--radius-sm);
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 700;
   border: 1px solid;
   cursor: pointer;
   transition: all 0.18s ease;
 }
 
 .btn-export {
-  background: rgba(99, 102, 241, 0.1);
-  border-color: rgba(99, 102, 241, 0.35);
-  color: #a5b4fc;
+  background: var(--accent-soft);
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  color: var(--accent);
 }
 
 .btn-export:hover {
-  background: rgba(99, 102, 241, 0.2);
-  border-color: #818cf8;
-  color: #c7d2fe;
+  background: color-mix(in oklab, var(--accent) 20%, transparent);
+  border-color: var(--accent);
 }
 
 .btn-copy-unpaid {
-  background: rgba(239, 68, 68, 0.1);
-  border-color: rgba(239, 68, 68, 0.35);
-  color: #fca5a5;
+  background: var(--danger-soft);
+  border-color: color-mix(in oklab, var(--danger) 40%, transparent);
+  color: var(--danger);
 }
 
 .btn-copy-unpaid:hover {
-  background: rgba(239, 68, 68, 0.2);
-  border-color: #ef4444;
-  color: #fecaca;
+  background: color-mix(in oklab, var(--danger) 20%, transparent);
+  border-color: var(--danger);
 }
 
 .btn-admin-action.copied {
-  background: rgba(16, 185, 129, 0.15);
-  border-color: rgba(16, 185, 129, 0.5);
-  color: #6ee7b7;
+  background: var(--ok-soft);
+  border-color: color-mix(in oklab, var(--ok) 50%, transparent);
+  color: var(--ok);
 }
 

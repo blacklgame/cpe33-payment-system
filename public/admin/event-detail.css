@@ -410,7 +410,7 @@ main {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #040508;
+  background: var(--canvas-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   position: relative;
@@ -443,7 +443,7 @@ main {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: rgba(14, 16, 23, 0.85);
+  background: var(--surface);
   border: 1px solid var(--border-strong);
   color: var(--text);
   font-size: 1.4rem;
@@ -458,7 +458,7 @@ main {
 
 .lb-nav-btn:hover {
   background: var(--accent);
-  color: #0d0f17;
+  color: var(--btn-primary-text);
   border-color: var(--accent);
   transform: translateY(-50%) scale(1.1);
 }
@@ -529,9 +529,9 @@ main {
 }
 
 .btn-open-tab:hover {
-  background: rgba(34, 211, 238, 0.2);
-  color: #fff;
-  border-color: var(--accent-2);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 /* Empty state */
@@ -591,19 +591,18 @@ main {
 }
 
 .btn-export {
-  background: rgba(99, 102, 241, 0.1);
-  border-color: rgba(99, 102, 241, 0.35);
-  color: #a5b4fc;
+  background: var(--accent-soft);
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  color: var(--accent);
 }
 
 .btn-export:hover {
-  background: rgba(99, 102, 241, 0.2);
-  border-color: #818cf8;
-  color: #c7d2fe;
+  background: color-mix(in oklab, var(--accent) 20%, transparent);
+  border-color: var(--accent);
 }
 
 .btn-admin-action.copied {
-  background: rgba(16, 185, 129, 0.15);
-  border-color: rgba(16, 185, 129, 0.5);
-  color: #6ee7b7;
+  background: var(--ok-soft);
+  border-color: color-mix(in oklab, var(--ok) 50%, transparent);
+  color: var(--ok);
 }

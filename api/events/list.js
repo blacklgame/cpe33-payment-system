@@ -1,5 +1,6 @@
 const admin = require("firebase-admin");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
+const { computeBatchProgress } = require("../_lib/months");
 
 /* ------------------------------------------------------------
    GET /api/events/list
@@ -39,10 +40,39 @@ module.exports = async function handler(req, res) {
     // Any valid Firebase session — not admin-only
     await admin.auth().verifyIdToken(idToken);
 
-    // Set Edge Cache Headers: Cache for 5s, background revalidation for up to 60s
-    res.setHeader("Cache-Control", "public, max-age=5, s-maxage=60, stale-while-revalidate=30");
-
     const db = admin.firestore();
+    const action = (req.query?.action || "").toLowerCase();
+
+    if (action === "batch-progress") {
+      res.setHeader("Cache-Control", "private, max-age=10");
+      const { allMonthsSnap, months, totalUsers } = await computeBatchProgress(db);
+
+      // Self-heal stale cached counts on /months/{id} docs in the background
+      try {
+        const byId = {};
+        months.forEach((m) => { byId[m.id] = m; });
+        const batch = db.batch();
+        let dirty = 0;
+        allMonthsSnap.docs.forEach((mDoc) => {
+          const stats = byId[mDoc.id];
+          const existing = mDoc.data() || {};
+          const nextPaid = stats ? stats.paidCount : 0;
+          if (existing.paidCount !== nextPaid || existing.totalUsers !== totalUsers) {
+            batch.update(mDoc.ref, { paidCount: nextPaid, totalUsers });
+            dirty += 1;
+          }
+        });
+        if (dirty > 0) await batch.commit();
+      } catch (healErr) {
+        console.warn("batch-progress self-heal skipped:", healErr.message);
+      }
+
+      res.status(200).json({ months, totalUsers });
+      return;
+    }
+
+    // Set Cache Headers for events list
+    res.setHeader("Cache-Control", "private, max-age=5");
     const [eventsSnap, txSnap, monthlySnap] = await Promise.all([
       db.collection("events").orderBy("createdAt", "asc").get(),
       db.collectionGroup("transactions").get(),

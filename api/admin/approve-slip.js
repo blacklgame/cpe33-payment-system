@@ -2,7 +2,7 @@ const admin = require("firebase-admin");
 const { checkIsAdmin } = require("../_lib/admins");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
 const { isValidNuid } = require("../_lib/validate");
-const { isValidMonthId } = require("../_lib/months");
+const { isValidMonthId, updateMonthsPaidCounts } = require("../_lib/months");
 const { writeAuditLog } = require("../_lib/audit");
 
 /* ------------------------------------------------------------
@@ -78,12 +78,17 @@ module.exports = async function handler(request, response) {
         let targetMonthRef = null;
         let slipData = null;
 
-        // Identify target month doc and slip data
+        // Identify target month doc and slip data (sort chronologically so
+        // monthId === "ALL" deterministically picks the oldest pending slip)
         let targetMonthId = null;
-        userMonthsSnap.docs.forEach((d) => {
+        const sortedUserMonthDocs = userMonthsSnap.docs
+          .slice()
+          .sort((a, b) => a.id.localeCompare(b.id));
+
+        sortedUserMonthDocs.forEach((d) => {
           const data = d.data();
           userMonthsMap[d.id] = data;
-          if ((monthId === "ALL" || d.id === monthId) && data.reviewStatus === "pending") {
+          if (!targetMonthRef && (monthId === "ALL" || d.id === monthId) && data.reviewStatus === "pending") {
             targetMonthRef = d.ref;
             targetMonthId = d.id;
             slipData = data;
@@ -126,7 +131,10 @@ module.exports = async function handler(request, response) {
 
         let targetMonthUpdated = false;
         const allocations = {};
+        const pendingWrites = [];
 
+        // Compute ALL allocations across every month BEFORE calling transaction.set,
+        // so targetMonthRef receives the COMPLETE allocations map (including cascaded months).
         for (const mDef of allocationOrder) {
           const mId = mDef.id;
           const mSnap = userMonthsMap[mId] || {};
@@ -141,7 +149,7 @@ module.exports = async function handler(request, response) {
             const allocated = Math.min(fundsToAllocate, mRemaining);
             const newPaidAmount = mPaid + allocated;
             const newRemaining = Math.max(0, mTarget - newPaidAmount);
-            const isPaid = newPaidAmount >= mTarget;
+            const isPaid = newPaidAmount >= mTarget && mTarget > 0;
 
             fundsToAllocate -= allocated;
             allocations[mId] = allocated;
@@ -162,8 +170,12 @@ module.exports = async function handler(request, response) {
           }
 
           if (Object.keys(updatePayload).length > 0) {
-            transaction.set(mRef, updatePayload, { merge: true });
+            pendingWrites.push({ ref: mRef, payload: updatePayload });
           }
+        }
+
+        for (const { ref, payload } of pendingWrites) {
+          transaction.set(ref, payload, { merge: true });
         }
 
         if (!targetMonthUpdated) {
@@ -174,6 +186,7 @@ module.exports = async function handler(request, response) {
               reviewStatus: "approved",
               approvedBy: email,
               approvedAt: admin.firestore.FieldValue.serverTimestamp(),
+              allocations,
               verifiedAmount // admin-confirmed amount (audit trail)
             },
             { merge: true }
@@ -190,33 +203,8 @@ module.exports = async function handler(request, response) {
 
     await writeAuditLog(db, "approve_slip", email, { nuid, monthId });
 
-    // ── Update aggregate paidCount on each month doc (best-effort) ──
-    // Students can read /months/{id} (Firestore rule allows auth'd reads)
-    // but NOT other students' /payments/* docs. Storing paidCount +
-    // totalUsers in the month doc lets /stats show batch progress without
-    // exposing individual payment data or needing an extra admin API call.
-    try {
-      const allMonthsSnap = await db.collection("months").get();
-      const usersSnap = await db.collection("payments").get();
-      const totalUsers = usersSnap.size;
-
-      await Promise.all(
-        allMonthsSnap.docs.map(async (mDoc) => {
-          const mId = mDoc.id;
-          let paidCount = 0;
-          await Promise.all(
-            usersSnap.docs.map(async (pDoc) => {
-              const monthSnap = await pDoc.ref.collection("months").doc(mId).get();
-              if (monthSnap.exists && monthSnap.data().paid === true) paidCount++;
-            })
-          );
-          await mDoc.ref.update({ paidCount, totalUsers });
-        })
-      );
-    } catch (aggErr) {
-      // Best-effort only — a failure here must NOT fail the approval itself.
-      console.warn("paidCount aggregate update failed (non-fatal):", aggErr.message);
-    }
+    // Update aggregate paidCount & totalUsers on each month doc (best-effort)
+    await updateMonthsPaidCounts(db);
 
     response.status(200).json({ ok: true });
   } catch (err) {

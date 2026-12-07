@@ -58,6 +58,8 @@ const frStudentMeta = document.getElementById("frStudentMeta");
 const frPaymentMode = document.getElementById("frPaymentMode");
 const frDeclaredAmount = document.getElementById("frDeclaredAmount");
 const frTargetAmount = document.getElementById("frTargetAmount");
+const frAlreadyPaidRow = document.getElementById("frAlreadyPaidRow");
+const frAlreadyPaid = document.getElementById("frAlreadyPaid");
 const frVerifiedAmountInput = document.getElementById("frVerifiedAmountInput");
 const frStatusMsg = document.getElementById("frStatusMsg");
 const frApproveBtn = document.getElementById("frApproveBtn");
@@ -242,7 +244,11 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
     let paymentMode = null;
 
     const monthDocs = Object.values(studentMonthlyMap);
-    const pendingDoc = monthDocs.find((m) => m.reviewStatus === "pending");
+    const pendingEntries = Object.entries(studentMonthlyMap)
+      .filter(([, m]) => m && m.reviewStatus === "pending")
+      .sort(([a], [b]) => a.localeCompare(b));
+    const pendingEntry = pendingEntries[0] || null;
+    const pendingDoc = pendingEntry ? pendingEntry[1] : null;
 
     if (monthId === "ALL") {
       const sumTarget = rawMonths.reduce((sum, m) => {
@@ -266,7 +272,10 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
       targetAmount = sumTarget;
       paidAmount = sumPaid;
       remainingBalance = sumRemaining;
-      amountPaid = pendingDoc ? (pendingDoc.amountPaid || sumTarget) : null;
+      const pendingFallback = pendingDoc
+        ? (pendingDoc.paymentMode === "all" ? (sumRemaining || sumTarget) : (pendingDoc.targetAmount || pendingDoc.amount || sumTarget))
+        : null;
+      amountPaid = pendingDoc ? (pendingDoc.amountPaid ?? pendingFallback) : null;
       paymentMode = pendingDoc ? pendingDoc.paymentMode : (monthDocs.find((m) => m.paymentMode)?.paymentMode || "all");
 
     } else {
@@ -275,7 +284,7 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
       const mTarget = monthly?.targetAmount || monthly?.amount || mDef.amount || 0;
       const mPaid = monthly?.paidAmount || (monthly?.paid ? mTarget : 0);
 
-      paid = !!(monthly && (monthly.paid || mPaid >= mTarget));
+      paid = !!(monthly && (monthly.paid || (mTarget > 0 && mPaid >= mTarget)));
       pendingReview = !!(monthly && monthly.reviewStatus === "pending");
 
       // Strictly scope slip to THIS month when monthId is a specific month
@@ -292,11 +301,13 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
 
     let slipMonthId = null;
     if (monthId === "ALL") {
-      for (const [mId, mSnap] of Object.entries(studentMonthlyMap)) {
-        if (mSnap && mSnap.reviewStatus === "pending") {
-          slipMonthId = mId;
-          break;
-        }
+      if (pendingEntry) {
+        slipMonthId = pendingEntry[0];
+      } else {
+        const firstSlipEntry = Object.entries(studentMonthlyMap)
+          .filter(([, m]) => m && m.slipUrl)
+          .sort(([a], [b]) => b.localeCompare(a))[0];
+        if (firstSlipEntry) slipMonthId = firstSlipEntry[0];
       }
     } else {
       slipMonthId = monthId;
@@ -527,11 +538,18 @@ async function refreshDashboardSilently() {
     rawMonths = months;
     rawMonthlyPayments = monthlyPayments || {};
 
-    // Only rebuild the month <select> if the set of months actually
-    // changed, so the admin's open dropdown doesn't flicker.
-    const currentOptionIds = Array.from(monthPicker.options).map((o) => o.value).sort().join(",");
-    const freshIds = months.map((m) => m.id).sort().join(",");
-    if (currentOptionIds !== freshIds) {
+    // Only rebuild the month <select> if the set of months (or their amounts/labels)
+    // actually changed, so the admin's open dropdown doesn't flicker or close.
+    const currentSignature = Array.from(monthPicker.options)
+      .filter((o) => o.value !== "ALL")
+      .map((o) => `${o.value}:${o.textContent}`)
+      .sort()
+      .join("|");
+    const freshSignature = months
+      .map((m) => `${m.id}:${m.label || m.id} (${Number(m.amount || 0).toLocaleString("th-TH")} บาท)`)
+      .sort()
+      .join("|");
+    if (currentSignature !== freshSignature) {
       renderMonthPicker();
     }
 
@@ -558,6 +576,7 @@ function renderPagination() {
   for (let p = 1; p <= pageCount; p++) {
     const start = (p - 1) * PAGE_SIZE;
     const pageUsers = allUsers.slice(start, start + PAGE_SIZE);
+    if (pageUsers.length === 0) continue;
     const firstLast3 = pageUsers[0].nuid.slice(-3);
     const lastLast3 = pageUsers[pageUsers.length - 1].nuid.slice(-3);
     const rangeLabel = firstLast3 === lastLast3 ? firstLast3 : `${firstLast3}-${lastLast3}`;
@@ -722,7 +741,7 @@ const STATUS_META = {
   termination: { label: "พ้นสภาพ", pillClass: "status-termination", cardClass: "card-termination" }
 };
 
-function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus, displayStatus, slipUrl, slipPublicId, amount, targetAmount, paidAmount, remainingBalance, amountPaid, paymentMode }) {
+function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus, displayStatus, slipUrl, slipPublicId, slipMonthId, amount, targetAmount, paidAmount, remainingBalance, amountPaid, paymentMode }) {
   const row = document.createElement("div");
   row.className = "stat-row";
   row.dataset.nuid = nuid;
@@ -796,7 +815,7 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
   if (pendingReview && (amountPaid != null || amount != null)) {
     const pendingInfo = document.createElement("div");
     pendingInfo.className = "user-amount";
-    pendingInfo.style.color = "#fbbf24";
+    pendingInfo.style.color = "var(--warn)";
     const modeLabel = paymentMode === "installment" ? "ผ่อนจ่าย" : (paymentMode === "all" ? "จ่ายเหมาทุกเดือน" : "จ่ายเต็ม");
     const pAmt = amountPaid != null ? amountPaid : (amount || 0);
     pendingInfo.textContent = `รออนุมัติสลิป ${Number(pAmt).toLocaleString("th-TH")} บาท (${modeLabel})`;
@@ -836,7 +855,7 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
       approveLink.addEventListener("click", (e) => {
         e.preventDefault();
         const declaredAmount = amountPaid != null ? amountPaid : (amount || 0);
-        handleApprove(nuid, approveLink, declaredAmount);
+        handleApprove(nuid, approveLink, declaredAmount, slipMonthId);
       });
       actions.appendChild(approveLink);
 
@@ -846,7 +865,7 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
       rejectLink.textContent = "❌ ปฏิเสธ";
       rejectLink.addEventListener("click", (e) => {
         e.preventDefault();
-        handleReject(nuid, slipPublicId, rejectLink);
+        handleReject(nuid, slipPublicId, rejectLink, slipMonthId);
       });
       actions.appendChild(rejectLink);
     } else {
@@ -856,7 +875,7 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
       deleteLink.textContent = "🗑 รีเซ็ต";
       deleteLink.addEventListener("click", (e) => {
         e.preventDefault();
-        handleDelete(nuid, slipPublicId, deleteLink);
+        handleDelete(nuid, slipPublicId, deleteLink, slipMonthId);
       });
       actions.appendChild(deleteLink);
     }
@@ -965,7 +984,8 @@ async function handleStatusChange(nuid, newStatus, selectEl, card) {
   }
 }
 
-async function handleApprove(nuid, triggerEl, declaredAmount) {
+async function handleApprove(nuid, triggerEl, declaredAmount, targetMonthId) {
+  if (actionInFlight) return;
   const declaredDisplay = Number(declaredAmount || 0).toLocaleString("th-TH");
   const raw = window.prompt(
     `อนุมัติสลิปของรหัสนิสิต ${nuid}\n\nนิสิตแจ้งจำนวนเงิน: ${declaredDisplay} บาท\n\nกรุณากรอกจำนวนเงินที่ตรวจสอบแล้วจากสลิปจริง (บาท):`,
@@ -975,7 +995,7 @@ async function handleApprove(nuid, triggerEl, declaredAmount) {
   if (raw === null) return; // admin cancelled
 
   const verifiedAmount = Number(raw.trim());
-  if (!verifiedAmount || verifiedAmount <= 0 || isNaN(verifiedAmount)) {
+  if (!Number.isFinite(verifiedAmount) || verifiedAmount <= 0) {
     alert("กรุณากรอกจำนวนเงินที่ถูกต้อง (ตัวเลขมากกว่า 0)");
     return;
   }
@@ -985,7 +1005,11 @@ async function handleApprove(nuid, triggerEl, declaredAmount) {
   actionInFlight = true;
 
   try {
-    const res = await authorizedFetch("/api/admin/approve-slip", { nuid, monthId: currentMonthId, verifiedAmount });
+    const res = await authorizedFetch("/api/admin/approve-slip", {
+      nuid,
+      monthId: targetMonthId || currentMonthId,
+      verifiedAmount
+    });
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
@@ -1005,7 +1029,8 @@ async function handleApprove(nuid, triggerEl, declaredAmount) {
 }
 
 
-async function handleReject(nuid, slipPublicId, triggerEl) {
+async function handleReject(nuid, slipPublicId, triggerEl, targetMonthId) {
+  if (actionInFlight) return;
   const confirmed = window.confirm(
     `ยืนยันปฏิเสธสลิปของรหัสนิสิต ${nuid}?\nสลิปจะถูกลบและสถานะจะเปลี่ยนเป็น "สลิปถูกปฏิเสธ" สำหรับเดือนนี้\nนิสิตจะสามารถอัปโหลดสลิปใหม่สำหรับเดือนนี้ได้อีกครั้ง`
   );
@@ -1016,7 +1041,12 @@ async function handleReject(nuid, slipPublicId, triggerEl) {
   actionInFlight = true;
 
   try {
-    const res = await authorizedFetch("/api/admin/delete-slip", { nuid, monthId: currentMonthId, slipPublicId, confirm: true });
+    const res = await authorizedFetch("/api/admin/delete-slip", {
+      nuid,
+      monthId: targetMonthId || currentMonthId,
+      slipPublicId,
+      confirm: true
+    });
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
@@ -1034,17 +1064,24 @@ async function handleReject(nuid, slipPublicId, triggerEl) {
   }
 }
 
-async function handleDelete(nuid, slipPublicId, triggerEl) {
+async function handleDelete(nuid, slipPublicId, triggerEl, targetMonthId) {
+  if (actionInFlight) return;
   const confirmed = window.confirm(
     `ยืนยันลบสลิปของรหัสนิสิต ${nuid}?\nระบบจะเปลี่ยนสถานะกลับเป็น "ยังไม่จ่าย" สำหรับเดือนนี้ด้วย`
   );
   if (!confirmed) return;
 
+  const originalText = triggerEl.textContent;
   triggerEl.textContent = "กำลังลบ...";
   actionInFlight = true;
 
   try {
-    const res = await authorizedFetch("/api/admin/delete-slip", { nuid, monthId: currentMonthId, slipPublicId, confirm: true });
+    const res = await authorizedFetch("/api/admin/delete-slip", {
+      nuid,
+      monthId: targetMonthId || currentMonthId,
+      slipPublicId,
+      confirm: true
+    });
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
@@ -1057,7 +1094,7 @@ async function handleDelete(nuid, slipPublicId, triggerEl) {
   } catch (err) {
     console.error("Delete failed:", err);
     alert("ลบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
-    triggerEl.textContent = "ลบ";
+    triggerEl.textContent = originalText;
   } finally {
     actionInFlight = false;
   }
@@ -1070,7 +1107,67 @@ async function handleDelete(nuid, slipPublicId, triggerEl) {
 ------------------------------------------------------------ */
 
 function getPendingReviewItems() {
-  return allUsers.filter((u) => u.pendingReview && u.slipUrl && u.slipUrl.startsWith("https://"));
+  if (currentMonthId !== "ALL") {
+    return allUsers.filter(
+      (u) => u.displayStatus !== "termination" && u.pendingReview && u.slipUrl && u.slipUrl.startsWith("https://")
+    );
+  }
+
+  // In "ALL" mode, collect every individual pending slip across all months
+  // so a student with multiple pending slips gets each slip reviewed.
+  const statusByNuid = {};
+  rawPayments.forEach((p) => { statusByNuid[p.id] = p; });
+
+  const monthById = {};
+  rawMonths.forEach((m) => { monthById[m.id] = m; });
+
+  const items = [];
+  const sortedUsers = rawUsers.slice().sort((a, b) => a.id.localeCompare(b.id));
+
+  sortedUsers.forEach((userData) => {
+    const nuid = userData.id;
+    if (statusByNuid[nuid] && statusByNuid[nuid].studentStatus === "termination") {
+      return;
+    }
+
+    const studentMonthlyMap = rawMonthlyPayments[nuid] || {};
+    const totalRemainingAll = rawMonths.reduce((sum, m) => {
+      const snap = studentMonthlyMap[m.id] || {};
+      const t = snap.targetAmount || snap.amount || m.amount || 0;
+      const p = snap.paidAmount || (snap.paid ? t : 0);
+      return sum + Math.max(0, t - p);
+    }, 0);
+
+    const pendingEntries = Object.entries(studentMonthlyMap)
+      .filter(([, mSnap]) => mSnap && mSnap.reviewStatus === "pending" && mSnap.slipUrl && mSnap.slipUrl.startsWith("https://"))
+      .sort(([a], [b]) => a.localeCompare(b));
+
+    pendingEntries.forEach(([mId, mSnap]) => {
+      const mDef = monthById[mId] || {};
+      const mTarget = mSnap.targetAmount || mSnap.amount || mDef.amount || 0;
+      const mPaid = mSnap.paidAmount || (mSnap.paid ? mTarget : 0);
+      const mRemaining = Math.max(0, mTarget - mPaid);
+      const isAllMode = mSnap.paymentMode === "all";
+
+      items.push({
+        nuid,
+        name: userData.name || "-",
+        email: userData.email || "-",
+        pendingReview: true,
+        slipUrl: mSnap.slipUrl,
+        slipPublicId: mSnap.slipPublicId || null,
+        slipMonthId: mId,
+        amount: isAllMode ? totalRemainingAll : mTarget,
+        targetAmount: isAllMode ? totalRemainingAll : mTarget,
+        paidAmount: isAllMode ? 0 : mPaid,
+        remainingBalance: isAllMode ? totalRemainingAll : mRemaining,
+        amountPaid: mSnap.amountPaid ?? (isAllMode ? totalRemainingAll : mRemaining || mTarget),
+        paymentMode: mSnap.paymentMode || "full"
+      });
+    });
+  });
+
+  return items;
 }
 
 function updateFastReviewBtn() {
@@ -1118,6 +1215,11 @@ function updateFastReviewTransform() {
   }
 }
 
+if (frSlipImg) {
+  frSlipImg.addEventListener("load", () => frSlipImg.classList.remove("loading"));
+  frSlipImg.addEventListener("error", () => frSlipImg.classList.remove("loading"));
+}
+
 function renderFastReviewItem() {
   if (!fastReviewIsOpen) return;
   if (fastReviewQueue.length === 0 || fastReviewIndex >= fastReviewQueue.length) {
@@ -1131,13 +1233,18 @@ function renderFastReviewItem() {
   updateFastReviewTransform();
 
   fastReviewProgress.textContent = `รายการที่ ${fastReviewIndex + 1} จาก ${fastReviewQueue.length}`;
-  frSlipImg.src = item.slipUrl;
+
+  if (frSlipImg.src !== item.slipUrl) {
+    frSlipImg.classList.add("loading");
+    frSlipImg.src = item.slipUrl;
+  }
   frOpenTab.href = item.slipUrl;
 
   frStudentName.textContent = `${item.nuid} - ${item.name}`;
 
-  const curMonthObj = rawMonths.find((m) => m.id === currentMonthId);
-  const monthLabel = currentMonthId === "ALL" ? "รวมทุกเดือน" : (curMonthObj ? (curMonthObj.label || curMonthObj.id) : currentMonthId);
+  const slipMId = item.slipMonthId || currentMonthId;
+  const slipMonthObj = rawMonths.find((m) => m.id === slipMId);
+  const monthLabel = slipMonthObj ? (slipMonthObj.label || slipMonthObj.id) : (slipMId === "ALL" ? "รวมทุกเดือน" : slipMId);
   frStudentMeta.textContent = `รหัสนิสิต: ${item.nuid} · เดือน: ${monthLabel} · อีเมล: ${item.email || "-"}`;
 
   const modeLabel = item.paymentMode === "installment" ? "ผ่อนชำระ" : (item.paymentMode === "all" ? "จ่ายเหมาทุกเดือน" : "จ่ายเต็มจำนวน");
@@ -1148,6 +1255,15 @@ function renderFastReviewItem() {
 
   const targetAmt = item.targetAmount != null ? item.targetAmount : (item.amount || 0);
   frTargetAmount.textContent = `฿ ${Number(targetAmt).toLocaleString("th-TH", { minimumFractionDigits: 2 })}`;
+
+  if (frAlreadyPaidRow && frAlreadyPaid) {
+    if (item.paidAmount != null && item.paidAmount > 0) {
+      frAlreadyPaidRow.style.display = "flex";
+      frAlreadyPaid.textContent = `฿ ${Number(item.paidAmount).toLocaleString("th-TH", { minimumFractionDigits: 2 })} / คงเหลือ ฿ ${Number(item.remainingBalance || 0).toLocaleString("th-TH", { minimumFractionDigits: 2 })}`;
+    } else {
+      frAlreadyPaidRow.style.display = "none";
+    }
+  }
 
   frVerifiedAmountInput.value = declaredAmt > 0 ? declaredAmt : (targetAmt > 0 ? targetAmt : "");
   frStatusMsg.textContent = "";
@@ -1161,7 +1277,7 @@ function renderFastReviewItem() {
   const isPointerDevice = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   if (isPointerDevice) {
     setTimeout(() => {
-      if (frVerifiedAmountInput) {
+      if (fastReviewIsOpen && frVerifiedAmountInput) {
         frVerifiedAmountInput.focus();
         frVerifiedAmountInput.select();
       }
@@ -1176,9 +1292,9 @@ async function approveFastReviewCurrent() {
 
   const rawVal = frVerifiedAmountInput.value.trim();
   const verifiedAmount = Number(rawVal);
-  if (!verifiedAmount || verifiedAmount <= 0 || isNaN(verifiedAmount)) {
+  if (!Number.isFinite(verifiedAmount) || verifiedAmount <= 0) {
     frStatusMsg.textContent = "⚠️ กรุณากรอกจำนวนเงินที่ถูกต้อง (ตัวเลขมากกว่า 0)";
-    frStatusMsg.style.color = "#f87171";
+    frStatusMsg.style.color = "var(--danger)";
     frVerifiedAmountInput.focus();
     return;
   }
@@ -1204,11 +1320,11 @@ async function approveFastReviewCurrent() {
       throw new Error(errBody.error || "Approve failed");
     }
 
+    // Clear in-flight lock BEFORE refreshing so refreshDashboardSilently() actually runs
+    actionInFlight = false;
+
     // Success: remove approved item from queue
     fastReviewQueue.splice(fastReviewIndex, 1);
-
-    // Refresh background data quietly without blanking out UI
-    refreshDashboardSilently().catch(() => {});
 
     if (fastReviewQueue.length === 0) {
       closeFastReview();
@@ -1218,11 +1334,12 @@ async function approveFastReviewCurrent() {
         fastReviewIndex = 0;
       }
       renderFastReviewItem();
+      refreshDashboardSilently().catch(() => {});
     }
   } catch (err) {
     console.error("Fast Review Approve failed:", err);
     frStatusMsg.textContent = "❌ อนุมัติไม่สำเร็จ: " + (err.message || "เกิดข้อผิดพลาด");
-    frStatusMsg.style.color = "#f87171";
+    frStatusMsg.style.color = "var(--danger)";
     frApproveBtn.disabled = false;
     frRejectBtn.disabled = false;
     frPrevBtn.disabled = fastReviewIndex <= 0;
@@ -1247,7 +1364,7 @@ async function rejectFastReviewCurrent() {
   frPrevBtn.disabled = true;
   frNextBtn.disabled = true;
   frStatusMsg.textContent = "⏳ กำลังปฏิเสธสลิป...";
-  frStatusMsg.style.color = "#f87171";
+  frStatusMsg.style.color = "var(--danger)";
   actionInFlight = true;
 
   try {
@@ -1264,11 +1381,11 @@ async function rejectFastReviewCurrent() {
       throw new Error(errBody.error || "Reject failed");
     }
 
+    // Clear in-flight lock BEFORE refreshing so refreshDashboardSilently() actually runs
+    actionInFlight = false;
+
     // Success: remove from queue
     fastReviewQueue.splice(fastReviewIndex, 1);
-
-    // Refresh background data quietly without blanking out UI
-    refreshDashboardSilently().catch(() => {});
 
     if (fastReviewQueue.length === 0) {
       closeFastReview();
@@ -1278,11 +1395,12 @@ async function rejectFastReviewCurrent() {
         fastReviewIndex = 0;
       }
       renderFastReviewItem();
+      refreshDashboardSilently().catch(() => {});
     }
   } catch (err) {
     console.error("Fast Review Reject failed:", err);
     frStatusMsg.textContent = "❌ ปฏิเสธไม่สำเร็จ: " + (err.message || "เกิดข้อผิดพลาด");
-    frStatusMsg.style.color = "#f87171";
+    frStatusMsg.style.color = "var(--danger)";
     frApproveBtn.disabled = false;
     frRejectBtn.disabled = false;
     frPrevBtn.disabled = fastReviewIndex <= 0;
@@ -1374,6 +1492,7 @@ if (frRejectBtn) {
 // Global Keyboard Shortcuts for Fast Review Mode
 window.addEventListener("keydown", (e) => {
   if (!fastReviewIsOpen) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
 
   if (e.key === "Escape") {
     e.preventDefault();
@@ -1381,9 +1500,15 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  const isInputFocused = document.activeElement === frVerifiedAmountInput;
+  const activeEl = document.activeElement;
+  const isInputFocused = activeEl === frVerifiedAmountInput;
+  const isOtherInteractiveFocused =
+    activeEl &&
+    activeEl !== frVerifiedAmountInput &&
+    activeEl !== frApproveBtn &&
+    (activeEl.tagName === "BUTTON" || activeEl.tagName === "A");
 
-  if (e.key === "Enter") {
+  if (e.key === "Enter" && !isOtherInteractiveFocused) {
     e.preventDefault();
     approveFastReviewCurrent();
     return;
@@ -1413,7 +1538,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
-  if ((e.key === "r" || e.key === "R") && !isInputFocused) {
+  if (e.key === "r" || e.key === "R") {
     e.preventDefault();
     fastReviewRotation = (fastReviewRotation + 90) % 360;
     updateFastReviewTransform();
@@ -1498,16 +1623,19 @@ function exportDashboardCsv() {
 }
 
 if (exportCsvBtn) {
+  let exportCsvTimer = null;
+  const exportCsvOrigText = exportCsvBtn.textContent.trim();
   exportCsvBtn.addEventListener("click", () => {
     exportDashboardCsv();
 
     // Brief visual feedback
-    const orig = exportCsvBtn.textContent;
+    if (exportCsvTimer) clearTimeout(exportCsvTimer);
     exportCsvBtn.textContent = "✅ ดาวน์โหลดแล้ว";
     exportCsvBtn.classList.add("copied");
-    setTimeout(() => {
-      exportCsvBtn.textContent = orig;
+    exportCsvTimer = setTimeout(() => {
+      exportCsvBtn.textContent = exportCsvOrigText;
       exportCsvBtn.classList.remove("copied");
+      exportCsvTimer = null;
     }, 2000);
   });
 }
@@ -1539,6 +1667,8 @@ function buildUnpaidMessage() {
 }
 
 if (copyUnpaidBtn) {
+  let copyUnpaidTimer = null;
+  const copyUnpaidOrigText = copyUnpaidBtn.textContent.trim();
   copyUnpaidBtn.addEventListener("click", async () => {
     const msg = buildUnpaidMessage();
     if (!msg) return;
@@ -1555,12 +1685,13 @@ if (copyUnpaidBtn) {
       document.body.removeChild(ta);
     }
 
-    const orig = copyUnpaidBtn.textContent;
+    if (copyUnpaidTimer) clearTimeout(copyUnpaidTimer);
     copyUnpaidBtn.textContent = "✅ คัดลอกแล้ว!";
     copyUnpaidBtn.classList.add("copied");
-    setTimeout(() => {
-      copyUnpaidBtn.textContent = orig;
+    copyUnpaidTimer = setTimeout(() => {
+      copyUnpaidBtn.textContent = copyUnpaidOrigText;
       copyUnpaidBtn.classList.remove("copied");
+      copyUnpaidTimer = null;
     }, 2500);
   });
 }
@@ -1571,6 +1702,7 @@ let frTouchStartY = 0;
 const frCanvas = document.querySelector(".fast-review-canvas");
 if (frCanvas) {
   frCanvas.addEventListener("touchstart", (e) => {
+    if (!fastReviewIsOpen || fastReviewZoom > 1) return;
     if (e.touches.length === 1) {
       frTouchStartX = e.touches[0].clientX;
       frTouchStartY = e.touches[0].clientY;
@@ -1578,6 +1710,7 @@ if (frCanvas) {
   }, { passive: true });
 
   frCanvas.addEventListener("touchend", (e) => {
+    if (!fastReviewIsOpen || actionInFlight || fastReviewZoom > 1) return;
     if (e.changedTouches.length === 1) {
       const diffX = e.changedTouches[0].clientX - frTouchStartX;
       const diffY = e.changedTouches[0].clientY - frTouchStartY;

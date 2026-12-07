@@ -77,12 +77,20 @@ function setSigningInState(isSigningIn) {
   btnIconWrapper.innerHTML = isSigningIn ? '<span class="spinner"></span>' : originalIconHTML;
 }
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function describeError(err) {
   if (detectInAppBrowser()) {
     return `<strong>โปรดเปิดใน Safari หรือ Chrome</strong><br><small>เบราว์เซอร์ในแอป (เช่น Instagram/LINE/FB) ไม่รองรับการล็อกอิน Google<br>กรุณากดเมนู ⋯ มุมขวาบน แล้วเลือก "เปิดใน Safari / Chrome"</small>`;
   }
   if (err.status === 403 || err.message?.includes("roster") || err.message?.includes("whitelisted")) {
-    return `<strong>อีเมลของคุณไม่มีสิทธิ์เข้าถึงระบบ</strong><br><small>(${err.message})</small>`;
+    return `<strong>อีเมลของคุณไม่มีสิทธิ์เข้าถึงระบบ</strong><br><small>(${escapeHtml(err.message || "")})</small>`;
   }
   if (err.message?.includes("missing initial state") || err.message?.includes("sessionStorage") || err.message?.includes("storage-partitioned")) {
     return `<strong>เบราว์เซอร์ไม่อนุญาตการเชื่อมต่อเซสชันข้ามโดเมน</strong><br><small>กรุณาเปิดใน Safari หรือ Chrome โดยตรง หรือปิดโหมด Private/Incognito แล้วลองอีกครั้ง</small>`;
@@ -98,7 +106,7 @@ function describeError(err) {
     case "auth/operation-not-supported-in-this-environment":
       return "เบราว์เซอร์นี้ไม่รองรับการล็อกอิน Google (เช่น เปิดจากแอป LINE/Instagram/Facebook) กรุณาเปิดลิงก์นี้ใน Safari หรือ Chrome โดยตรง";
     default:
-      return err.message || "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง";
+      return escapeHtml(err.message || "เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
   }
 }
 

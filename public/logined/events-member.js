@@ -6,6 +6,7 @@
 ------------------------------------------------------------ */
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
 import { auth } from "../firebase.js";
+import { touchActivity, checkIsInactive, clearActivity } from "../auth-session.js";
 
 // ── DOM refs ──────────────────────────────────────────────────
 const mainContent    = document.getElementById("mainContent");
@@ -14,15 +15,20 @@ const donutStrip     = document.getElementById("donutStrip");
 const eventsContainer= document.getElementById("eventsContainer");
 const logoutLink     = document.getElementById("logoutLink");
 
-const donutFgIncome  = document.getElementById("donutFgIncome");
-const donutFgExpense = document.getElementById("donutFgExpense");
-const donutFgBalance = document.getElementById("donutFgBalance");
 const donutPctIncome = document.getElementById("donutPctIncome");
 const donutPctExpense= document.getElementById("donutPctExpense");
 const donutPctBalance= document.getElementById("donutPctBalance");
 const grandIncomeEl  = document.getElementById("grandIncome");
 const grandExpenseEl = document.getElementById("grandExpense");
 const grandBalanceEl = document.getElementById("grandBalance");
+const ringBalance    = document.getElementById("ringBalance");
+const ringExpense    = document.getElementById("ringExpense");
+const ringCenterPct  = document.getElementById("ringCenterPct");
+const ringCenterSub  = document.getElementById("ringCenterSub");
+const legendBalance  = document.getElementById("legendBalance");
+const legendExpense  = document.getElementById("legendExpense");
+const legendIncome   = document.getElementById("legendIncome");
+const memberBarChart = document.getElementById("memberBarChart");
 
 // Lightbox refs
 const receiptViewerModal     = document.getElementById("receiptViewerModal");
@@ -53,14 +59,31 @@ let lbZoom         = 1;
 let currentUser = null;
 
 onAuthStateChanged(auth, async (user) => {
-  if (!user) { location.href = "../index.html"; return; }
+  if (typeof auth.authStateReady === "function") {
+    await auth.authStateReady();
+  }
+  if (checkIsInactive()) {
+    sessionStorage.removeItem("cpe33_user");
+    clearActivity();
+    await signOut(auth).catch(() => {});
+    location.href = "../index.html";
+    return;
+  }
+  if (!user) {
+    sessionStorage.removeItem("cpe33_user");
+    location.href = "../index.html";
+    return;
+  }
   currentUser = user;
+  touchActivity();
   mainContent.style.display = "";
   await loadEvents();
 });
 
 logoutLink.addEventListener("click", async (e) => {
   e.preventDefault();
+  sessionStorage.removeItem("cpe33_user");
+  clearActivity();
   await signOut(auth);
   location.href = "../index.html";
 });
@@ -91,11 +114,17 @@ async function loadEvents() {
   loadingText.textContent = "กำลังโหลดข้อมูล...";
 
   try {
-    const tok = await currentUser.getIdToken();
-    const res = await fetch("/api/events/list", {
+    let tok = await currentUser.getIdToken();
+    let res = await fetch("/api/events/list", {
       headers: { Authorization: `Bearer ${tok}` }
     });
-    const data = await res.json();
+    if (res.status === 401) {
+      tok = await currentUser.getIdToken(true);
+      res = await fetch("/api/events/list", {
+        headers: { Authorization: `Bearer ${tok}` }
+      });
+    }
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
     const events = data.events || [];
@@ -106,7 +135,7 @@ async function loadEvents() {
     donutStrip.style.display = "";
     eventsContainer.style.display = "flex";
 
-    updateDonutCharts(events, monthlyIncomeTotal);
+    updateDonutCharts(events, monthlyIncomeTotal, monthlyPaidCount);
     renderEvents(events, monthlyIncomeTotal, monthlyPaidCount);
   } catch (err) {
     console.error(err);
@@ -114,33 +143,103 @@ async function loadEvents() {
   }
 }
 
-// ── Donut charts ──────────────────────────────────────────────
-function setDonut(fgEl, pctEl, pct) {
-  const d = Math.max(0, Math.min(100, pct));
-  fgEl.setAttribute("stroke-dasharray", `${d < 1 ? 0 : d} ${100 - (d < 1 ? 0 : d)}`);
-  pctEl.textContent = Math.round(d) + "%";
-}
+// ── Analytics Ring & Bar Charts ───────────────────────────────
+const RING_RADIUS = 46;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-function updateDonutCharts(events, monthlyIncomeTotal = 0) {
+function updateDonutCharts(events, monthlyIncomeTotal = 0, monthlyPaidCount = 0) {
   let totalIncome  = monthlyIncomeTotal;
   let totalExpense = 0;
   events.forEach((ev) => {
     totalIncome  += ev.totalIncome  || 0;
     totalExpense += ev.totalExpense || 0;
   });
-  const balance = totalIncome - totalExpense;
-  const grand   = Math.max(totalIncome, totalExpense, 1);
+  const balance   = totalIncome - totalExpense;
+  const flowTotal = totalIncome + totalExpense;
+
+  const incomeSharePct  = flowTotal > 0 ? Math.round((totalIncome / flowTotal) * 100) : 0;
+  const expenseRatioPct = totalIncome > 0 ? Math.round((totalExpense / totalIncome) * 100) : (totalExpense > 0 ? 100 : 0);
+  const remainRatioPct  = totalIncome > 0 ? Math.max(0, Math.round((balance / totalIncome) * 100)) : 0;
+
+  const ringBase = Math.max(totalIncome, totalExpense, 0);
+  const balFrac = ringBase > 0 && balance > 0 ? Math.min(1, balance / ringBase) : 0;
+  const expFrac = ringBase > 0 && totalExpense > 0 ? Math.min(1 - balFrac, totalExpense / ringBase) : 0;
+
+  const balLen = balFrac * RING_CIRCUMFERENCE;
+  const expLen = expFrac * RING_CIRCUMFERENCE;
 
   requestAnimationFrame(() => {
-    setDonut(donutFgIncome,  donutPctIncome,  (totalIncome  / grand) * 100);
-    setDonut(donutFgExpense, donutPctExpense, (totalExpense / grand) * 100);
-    setDonut(donutFgBalance, donutPctBalance, balance < 0 ? 0 : (balance / grand) * 100);
+    if (ringBalance) {
+      ringBalance.setAttribute("stroke-dasharray", `${balLen.toFixed(2)} ${RING_CIRCUMFERENCE.toFixed(2)}`);
+      ringBalance.setAttribute("stroke-dashoffset", "0");
+    }
+    if (ringExpense) {
+      ringExpense.setAttribute("stroke-dasharray", `${expLen.toFixed(2)} ${RING_CIRCUMFERENCE.toFixed(2)}`);
+      ringExpense.setAttribute("stroke-dashoffset", (-balLen).toFixed(2));
+    }
   });
+
+  if (ringCenterPct) {
+    ringCenterPct.textContent = balance < 0 ? `−${Math.abs(Math.round((balance / (totalIncome || totalExpense || 1)) * 100))}%` : `${remainRatioPct}%`;
+    ringCenterPct.style.color = balance < 0 ? "var(--danger)" : "";
+  }
+  if (ringCenterSub) ringCenterSub.textContent = balance < 0 ? "ติดลบ" : "คงเหลือ";
+
+  if (donutPctIncome)  donutPctIncome.textContent  = `${incomeSharePct}%`;
+  if (donutPctExpense) donutPctExpense.textContent = `ใช้ไป ${expenseRatioPct}%`;
+  if (donutPctBalance) donutPctBalance.textContent = balance < 0 ? "ติดลบ" : `${remainRatioPct}%`;
 
   grandIncomeEl.textContent  = fmt(totalIncome);
   grandExpenseEl.textContent = fmt(totalExpense);
   grandBalanceEl.textContent = fmt(balance);
   grandBalanceEl.style.color = balance < 0 ? "var(--danger)" : "";
+
+  if (legendBalance) legendBalance.textContent = fmt(balance);
+  if (legendExpense) legendExpense.textContent = fmt(totalExpense);
+  if (legendIncome)  legendIncome.textContent  = fmt(totalIncome);
+
+  if (memberBarChart) {
+    memberBarChart.innerHTML = "";
+    const items = [];
+    if (monthlyIncomeTotal > 0 || monthlyPaidCount > 0) {
+      items.push({ label: "💳 ค่าสาขารายเดือน", income: monthlyIncomeTotal, expense: 0 });
+    }
+    events.forEach((ev) => {
+      items.push({
+        label: `${ev.emoji || "🎉"} ${ev.name || "กิจกรรม"}`,
+        income: Number(ev.totalIncome) || 0,
+        expense: Number(ev.totalExpense) || 0
+      });
+    });
+
+    if (items.length === 0) {
+      memberBarChart.innerHTML = '<div class="bar-chart-empty-m">ยังไม่มีข้อมูลสำหรับแสดงกราฟ</div>';
+      return;
+    }
+
+    const topItems = items.sort((a, b) => (b.income + b.expense) - (a.income + a.expense)).slice(0, 5);
+    const maxVal = Math.max(...topItems.map((i) => Math.max(i.income, i.expense)), 1);
+
+    topItems.forEach((item) => {
+      const inPct  = Math.max(item.income  > 0 ? 4 : 0, Math.round((item.income  / maxVal) * 100));
+      const outPct = Math.max(item.expense > 0 ? 4 : 0, Math.round((item.expense / maxVal) * 100));
+      const row = document.createElement("div");
+      row.className = "bar-row-m";
+      row.innerHTML = `
+        <div class="bar-row-head-m">
+          <span class="bar-row-label-m" title="${escapeHtml(item.label)}">${escapeHtml(item.label)}</span>
+          <span class="bar-row-nums-m">
+            <span class="num-in-m">+${fmtCompact(item.income)}</span> / <span class="num-out-m">−${fmtCompact(item.expense)}</span>
+          </span>
+        </div>
+        <div class="bar-tracks-m">
+          <div class="bar-track-m"><div class="bar-fill-m bar-fill-in-m" style="width:${inPct}%"></div></div>
+          <div class="bar-track-m"><div class="bar-fill-m bar-fill-out-m" style="width:${outPct}%"></div></div>
+        </div>
+      `;
+      memberBarChart.appendChild(row);
+    });
+  }
 }
 
 // ── Event accordion cards ─────────────────────────────────────
@@ -181,9 +280,9 @@ function renderEvents(events, monthlyIncomeTotal = 0, monthlyPaidCount = 0) {
         <div class="mini-meta">รวมทุกเดือน</div>
         <div class="mini-amount">+${fmt(monthlyIncomeTotal)}</div>
       </div>
-      <div style="padding:10px 12px; font-size:0.85rem; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center; background:var(--bg-surface, rgba(255,255,255,0.05)); border-radius:8px; margin-top:8px;">
+      <div style="padding:10px 12px; font-size:0.85rem; color:var(--text-dim); display:flex; justify-content:space-between; align-items:center; background:var(--surface-2); border-radius:8px; margin-top:8px;">
         <span>💡 ดูรายละเอียดและสถานะการชำระของคุณได้ที่หน้าหลัก</span>
-        <a href="./index.html" style="color:var(--primary, #3b82f6); text-decoration:none; font-weight:600;">ไปหน้าหลัก →</a>
+        <a href="./index.html" style="color:var(--accent); text-decoration:none; font-weight:700;">ไปหน้าหลัก →</a>
       </div>
     `;
 
@@ -225,7 +324,7 @@ function renderEvents(events, monthlyIncomeTotal = 0, monthlyPaidCount = 0) {
     header.setAttribute("tabindex", "0");
     header.setAttribute("aria-expanded", "false");
     header.innerHTML = `
-      <span class="acc-emoji">${ev.emoji || "🎉"}</span>
+      <span class="acc-emoji">${escapeHtml(ev.emoji || "🎉")}</span>
       <div class="acc-info">
         <div class="acc-name">${escapeHtml(ev.name)}</div>
         <div class="acc-pills">
@@ -474,7 +573,7 @@ document.addEventListener("keydown", (e) => {
 // Touch swipe gestures for mobile Lightbox
 let lbTouchStartX = 0;
 let lbTouchStartY = 0;
-const lbCanvas = document.querySelector(".receipt-viewer-canvas");
+const lbCanvas = document.getElementById("receiptImgCanvas") || document.querySelector(".receipt-img-canvas");
 if (lbCanvas) {
   lbCanvas.addEventListener("touchstart", (e) => {
     if (e.touches.length === 1) {

@@ -120,7 +120,7 @@ function getLedgerInfo(m, statusRecord) {
   const targetAmount = statusRecord?.targetAmount || statusRecord?.amount || m.amount || 0;
   const paidAmount = statusRecord?.paidAmount || (statusRecord?.paid ? targetAmount : 0);
   const remainingBalance = Math.max(0, targetAmount - paidAmount);
-  const paid = !!(statusRecord?.paid || paidAmount >= targetAmount);
+  const paid = !!(statusRecord?.paid || (targetAmount > 0 && paidAmount >= targetAmount));
   const reviewStatus = statusRecord?.reviewStatus || null;
 
   return { targetAmount, paidAmount, remainingBalance, paid, reviewStatus };
@@ -159,6 +159,11 @@ async function loadMonthsAndStatus() {
     }
   } catch (err) {
     console.error("Failed to load months:", err);
+    if (err.message === "Session expired due to inactivity" || err.message === "User not signed in") {
+      sessionStorage.removeItem("cpe33_user");
+      window.location.href = "../index.html";
+      return;
+    }
     monthsHint.textContent = "โหลดข้อมูลไม่สำเร็จ กรุณาลองรีเฟรชหน้านี้อีกครั้ง";
   }
 }
@@ -586,7 +591,7 @@ sendBtn.addEventListener("click", async () => {
     statusText.className = "status-text error";
   } finally {
     sendBtn.textContent = "ส่ง (Send)";
-    sendBtn.disabled = false;
+    sendBtn.disabled = !selectedFile || terminated || payableMonthsList.length === 0;
   }
 });
 
