@@ -30,17 +30,40 @@ const toolbar = document.getElementById("toolbar");
 const pagination = document.getElementById("pagination");
 const searchInput = document.getElementById("searchInput");
 const searchClear = document.getElementById("searchClear");
+const searchKbd = document.getElementById("searchKbd");
 const searchResultsInfo = document.getElementById("searchResultsInfo");
 const filterAllBtn = document.getElementById("filterAllBtn");
 const pendingFilterToggle = document.getElementById("pendingFilterToggle");
 const paidFilterToggle = document.getElementById("paidFilterToggle");
 const partialFilterToggle = document.getElementById("partialFilterToggle");
 const unpaidFilterToggle = document.getElementById("unpaidFilterToggle");
+const terminationFilterToggle = document.getElementById("terminationFilterToggle");
 const monthPickerRow = document.getElementById("monthPickerRow");
 const monthPicker = document.getElementById("monthPicker");
 const monthPickerTotal = document.getElementById("monthPickerTotal");
 const fastReviewBtn = document.getElementById("fastReviewBtn");
 const fastReviewBadge = document.getElementById("fastReviewBadge");
+
+// Redesign KPI Strip, Table & Toast elements
+const kpiStrip = document.getElementById("kpiStrip");
+const kpiCollectedAmt = document.getElementById("kpiCollectedAmt");
+const kpiCollectedSub = document.getElementById("kpiCollectedSub");
+const kpiProgressFill = document.getElementById("kpiProgressFill");
+const kpiPaidCount = document.getElementById("kpiPaidCount");
+const kpiPaidPct = document.getElementById("kpiPaidPct");
+const kpiPendingCount = document.getElementById("kpiPendingCount");
+const kpiUnpaidCount = document.getElementById("kpiUnpaidCount");
+const kpiPartialSub = document.getElementById("kpiPartialSub");
+const kpiPaidCard = document.getElementById("kpiPaidCard");
+const kpiPendingCard = document.getElementById("kpiPendingCard");
+const kpiUnpaidCard = document.getElementById("kpiUnpaidCard");
+const pageSizeSelect = document.getElementById("pageSizeSelect");
+const tableRegion = document.getElementById("tableRegion");
+const studentsTable = document.getElementById("studentsTable");
+const tableSortStatus = document.getElementById("tableSortStatus");
+const emptyState = document.getElementById("emptyState");
+const resetFiltersBtn = document.getElementById("resetFiltersBtn");
+const adminToast = document.getElementById("adminToast");
 
 // Fast Review Modal elements
 const fastReviewModal = document.getElementById("fastReviewModal");
@@ -73,7 +96,7 @@ let fastReviewIsOpen = false;
 let fastReviewRotation = 0;
 let fastReviewZoom = 1;
 
-const PAGE_SIZE = 10;
+let pageSize = "ALL"; // "ALL" | 25 | 50
 
 let rawUsers = [];
 let rawPayments = [];
@@ -83,8 +106,27 @@ let rawMonthlyPayments = {};
 let allUsers = [];
 let currentPage = 1;
 let currentSearch = "";
-let currentStatusFilter = "all"; // "all" | "pending" | "paid" | "unpaid"
+let currentStatusFilter = "all"; // "all" | "pending" | "paid" | "partial" | "unpaid" | "termination"
 let currentMonthId = null;
+
+// Table sorting state
+const thaiCollator = new Intl.Collator("th", { numeric: true, sensitivity: "base" });
+const STATUS_SORT_RANK = { pending: 1, partial: 2, unpaid: 3, paid: 4, termination: 5 };
+let currentSortCol = 0;
+let currentSortType = "number";
+let currentSortDir = "ascending";
+
+let toastTimer = null;
+function showToast(message) {
+  if (!adminToast) return;
+  adminToast.textContent = message;
+  adminToast.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    adminToast.classList.remove("show");
+    toastTimer = null;
+  }, 2400);
+}
 
 let currentAdminUser = null;
 let everConfirmedAdmin = false;
@@ -358,30 +400,60 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
 }
 
 function applyCurrentMonth() {
+  const prevScrollTop = tableRegion ? tableRegion.scrollTop : 0;
   allUsers = mapUsersAndPayments(rawUsers, rawPayments, rawMonthlyPayments, currentMonthId);
   updateMonthTotal();
   updateFastReviewBtn();
-
-  const pageCount = Math.max(1, Math.ceil(allUsers.length / PAGE_SIZE));
-  if (currentPage > pageCount) currentPage = pageCount;
-  renderPagination();
   renderCurrentView();
+  if (tableRegion && prevScrollTop > 0) {
+    tableRegion.scrollTop = prevScrollTop;
+  }
 }
 
 function updateMonthTotal() {
   if (!currentMonthId) {
-    monthPickerTotal.textContent = "";
+    if (monthPickerTotal) monthPickerTotal.textContent = "";
     return;
   }
-  if (currentMonthId === "ALL") {
-    const totalCollected = allUsers.reduce((sum, u) => sum + (u.paidAmount || 0), 0);
-    const paidUsers = allUsers.filter((u) => u.paid);
-    monthPickerTotal.textContent = `รวมเก็บได้ทั้งหมด ${totalCollected.toLocaleString("th-TH")} บาท (ชำระครบ ${paidUsers.length}/${allUsers.length} คน)`;
-  } else {
-    const paidUsers = allUsers.filter((u) => u.paid);
-    const total = allUsers.reduce((sum, u) => sum + (u.paidAmount || 0), 0);
-    monthPickerTotal.textContent = `เก็บได้ ${total.toLocaleString("th-TH")} บาท (${paidUsers.length}/${allUsers.length} คน)`;
+
+  const activeUsers = allUsers.filter((u) => u.displayStatus !== "termination");
+  const activeTotal = activeUsers.length;
+  const paidCount = activeUsers.filter((u) => u.displayStatus === "paid").length;
+  const pendingCount = activeUsers.filter((u) => u.displayStatus === "pending").length;
+  const partialCount = activeUsers.filter((u) => u.displayStatus === "partial").length;
+  const unpaidCount = activeUsers.filter((u) => u.displayStatus === "unpaid").length;
+  const totalCollected = activeUsers.reduce((sum, u) => sum + (u.paidAmount || 0), 0);
+  const expectedTotal = activeUsers.reduce((sum, u) => sum + (u.targetAmount || 0), 0);
+
+  const pctByPeople = activeTotal > 0 ? Math.round((paidCount / activeTotal) * 100) : 0;
+  const pctByAmount = expectedTotal > 0
+    ? Math.min(100, Math.round((totalCollected / expectedTotal) * 100))
+    : pctByPeople;
+
+  if (monthPickerTotal) {
+    if (currentMonthId === "ALL") {
+      monthPickerTotal.textContent = `รวมเก็บได้ทั้งหมด ฿${totalCollected.toLocaleString("th-TH")} (ชำระครบ ${paidCount}/${activeTotal} คน)`;
+    } else {
+      monthPickerTotal.textContent = `เก็บได้ ฿${totalCollected.toLocaleString("th-TH")} (${paidCount}/${activeTotal} คน)`;
+    }
   }
+
+  if (kpiCollectedAmt) kpiCollectedAmt.textContent = `฿${totalCollected.toLocaleString("th-TH")}`;
+  if (kpiCollectedSub) {
+    kpiCollectedSub.textContent = expectedTotal > 0
+      ? `${paidCount} / ${activeTotal} คน · เป้า ฿${expectedTotal.toLocaleString("th-TH")} (${pctByAmount}%)`
+      : `${paidCount} / ${activeTotal} คน · ${pctByPeople}%`;
+  }
+  if (kpiProgressFill) kpiProgressFill.style.width = `${pctByAmount}%`;
+  if (kpiPaidCount) kpiPaidCount.textContent = String(paidCount);
+  if (kpiPaidPct) kpiPaidPct.textContent = `${pctByPeople}% ของนิสิตทั้งหมด (${activeTotal} คน)`;
+  if (kpiPendingCount) kpiPendingCount.textContent = String(pendingCount);
+  if (kpiUnpaidCount) kpiUnpaidCount.textContent = String(unpaidCount + partialCount);
+  if (kpiPartialSub) kpiPartialSub.textContent = `ยังไม่จ่าย ${unpaidCount} · ผ่อนจ่าย ${partialCount} คน`;
+
+  if (kpiPaidCard) kpiPaidCard.classList.toggle("active-kpi", currentStatusFilter === "paid");
+  if (kpiPendingCard) kpiPendingCard.classList.toggle("active-kpi", currentStatusFilter === "pending");
+  if (kpiUnpaidCard) kpiUnpaidCard.classList.toggle("active-kpi", currentStatusFilter === "unpaid");
 }
 
 function renderMonthPicker() {
@@ -421,8 +493,10 @@ monthPicker.addEventListener("change", () => {
 
 async function loadDashboard() {
   loadingText.textContent = "กำลังโหลดรายชื่อ...";
-  toolbar.style.display = "none";
-  monthPickerRow.style.display = "none";
+  if (kpiStrip) kpiStrip.style.display = "none";
+  if (toolbar) toolbar.style.display = "none";
+  if (tableRegion) tableRegion.style.display = "none";
+  if (monthPickerRow) monthPickerRow.style.display = "none";
   rowsContainer.innerHTML = "";
 
   try {
@@ -471,7 +545,9 @@ async function loadDashboard() {
 
     renderMonthPicker();
 
-    toolbar.style.display = "flex";
+    if (kpiStrip) kpiStrip.style.display = "";
+    if (toolbar) toolbar.style.display = "";
+    if (tableRegion) tableRegion.style.display = "";
     applyCurrentMonth();
 
     // Data's in and rendered -- start (or keep) the background poll
@@ -500,8 +576,8 @@ async function loadDashboard() {
    the admin actually being signed out.
 
    Paused while an admin action (status change / approve / delete)
-   is in flight, so a poll can't land mid-action and re-render the
-   row out from under a click.
+   is in flight, while Fast Review is open, or while editing a row
+   status dropdown, so a poll can't disrupt active interactions.
 ------------------------------------------------------------ */
 const AUTO_REFRESH_MS = 12000;
 let autoRefreshTimer = null;
@@ -509,7 +585,7 @@ let actionInFlight = false;
 
 function startAutoRefresh() {
   if (autoRefreshTimer) return; // already running
-  autoRefreshTimer = setInterval(refreshDashboardSilently, AUTO_REFRESH_MS);
+  autoRefreshTimer = setInterval(() => refreshDashboardSilently(false), AUTO_REFRESH_MS);
 }
 
 function stopAutoRefresh() {
@@ -519,8 +595,15 @@ function stopAutoRefresh() {
   }
 }
 
-async function refreshDashboardSilently() {
-  if (!everConfirmedAdmin || !currentAdminUser || actionInFlight) return;
+async function refreshDashboardSilently(force = false) {
+  if (!everConfirmedAdmin || !currentAdminUser) return;
+  if (!force) {
+    if (actionInFlight || fastReviewIsOpen) return;
+    const activeEl = document.activeElement;
+    if (activeEl && rowsContainer && rowsContainer.contains(activeEl) && activeEl.tagName === "SELECT") {
+      return;
+    }
+  }
 
   try {
     const res = await authorizedFetch("/api/admin/list-data", {});
@@ -560,22 +643,106 @@ async function refreshDashboardSilently() {
   }
 }
 
+async function refreshDashboardSilentlyAfterMutation() {
+  return refreshDashboardSilently(true);
+}
+
 /* ------------------------------------------------------------
-   Pagination + search
-   Users are chunked into pages of PAGE_SIZE. Each page button is
-   labelled with the last 3 digits of its first and last Nu ID
-   (e.g. "013-105"), computed from whatever's actually loaded --
-   so it never drifts from reality even if the roster changes.
-   Typing in the search box switches to showing every match across
-   the whole roster instead of one page at a time.
+   Pagination + multi-token search + sorting + filtering
 ------------------------------------------------------------ */
-function renderPagination() {
+function getSearchTokens() {
+  return currentSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function compareUserObjects(a, b) {
+  const dir = currentSortDir === "descending" ? -1 : 1;
+  let cmp = 0;
+
+  if (currentSortCol === 0) {
+    cmp = a.index - b.index;
+  } else if (currentSortCol === 1) {
+    cmp = thaiCollator.compare(a.nuid || "", b.nuid || "");
+  } else if (currentSortCol === 2) {
+    cmp = thaiCollator.compare(a.name || "", b.name || "");
+  } else if (currentSortCol === 3) {
+    const rankA = STATUS_SORT_RANK[a.displayStatus] ?? 99;
+    const rankB = STATUS_SORT_RANK[b.displayStatus] ?? 99;
+    cmp = rankA - rankB;
+  } else if (currentSortCol === 4) {
+    cmp = (a.paidAmount || 0) - (b.paidAmount || 0);
+  }
+
+  if (cmp === 0) {
+    return (a.index - b.index) * dir;
+  }
+  return cmp * dir;
+}
+
+function sortUserObjects(list) {
+  return list.slice().sort(compareUserObjects);
+}
+
+function getFilteredUsers() {
+  const tokens = getSearchTokens();
+  const matched = allUsers.filter((u) => {
+    const haystack = `${u.nuid} ${u.name} ${u.email}`.toLowerCase();
+    const matchesTokens = tokens.every((t) => haystack.includes(t));
+    if (!matchesTokens) return false;
+
+    if (currentStatusFilter === "all") return true;
+    return u.displayStatus === currentStatusFilter;
+  });
+
+  return sortUserObjects(matched);
+}
+
+function updateSortHeaderAria() {
+  if (!studentsTable || !studentsTable.tHead) return;
+  const headers = Array.from(studentsTable.tHead.rows[0].cells);
+  headers.forEach((th, idx) => {
+    if (!th.querySelector(".sort-btn")) return;
+    if (idx === currentSortCol) {
+      th.setAttribute("aria-sort", currentSortDir);
+    } else {
+      th.removeAttribute("aria-sort");
+    }
+  });
+}
+
+function renderPagination(filteredList) {
+  if (!pagination) return;
   pagination.innerHTML = "";
-  const pageCount = Math.max(1, Math.ceil(allUsers.length / PAGE_SIZE));
+
+  if (pageSize === "ALL" || !filteredList || filteredList.length === 0) {
+    pagination.classList.add("hidden");
+    return;
+  }
+
+  const numericSize = Number(pageSize) || 25;
+  const pageCount = Math.max(1, Math.ceil(filteredList.length / numericSize));
+  if (pageCount <= 1) {
+    pagination.classList.add("hidden");
+    return;
+  }
+
+  pagination.classList.remove("hidden");
+
+  const prevBtn = document.createElement("button");
+  prevBtn.type = "button";
+  prevBtn.className = "page-btn";
+  prevBtn.textContent = "◀ ก่อนหน้า";
+  prevBtn.disabled = currentPage <= 1;
+  prevBtn.addEventListener("click", () => {
+    if (currentPage > 1) {
+      currentPage -= 1;
+      renderCurrentView();
+    }
+  });
+  pagination.appendChild(prevBtn);
 
   for (let p = 1; p <= pageCount; p++) {
-    const start = (p - 1) * PAGE_SIZE;
-    const pageUsers = allUsers.slice(start, start + PAGE_SIZE);
+    const start = (p - 1) * numericSize;
+    const pageUsers = filteredList.slice(start, start + numericSize);
     if (pageUsers.length === 0) continue;
     const firstLast3 = pageUsers[0].nuid.slice(-3);
     const lastLast3 = pageUsers[pageUsers.length - 1].nuid.slice(-3);
@@ -588,24 +755,71 @@ function renderPagination() {
     btn.innerHTML = `<span class="page-num">หน้า ${p}</span><span class="page-range">(${rangeLabel})</span>`;
     btn.addEventListener("click", () => {
       currentPage = p;
-      searchInput.value = "";
-      currentSearch = "";
-      searchClear.classList.remove("show");
-      currentStatusFilter = "all";
       renderCurrentView();
     });
     pagination.appendChild(btn);
   }
+
+  const nextBtn = document.createElement("button");
+  nextBtn.type = "button";
+  nextBtn.className = "page-btn";
+  nextBtn.textContent = "ถัดไป ▶";
+  nextBtn.disabled = currentPage >= pageCount;
+  nextBtn.addEventListener("click", () => {
+    if (currentPage < pageCount) {
+      currentPage += 1;
+      renderCurrentView();
+    }
+  });
+  pagination.appendChild(nextBtn);
 }
 
 function renderCurrentView() {
   updateFilterBadges();
   updateMonthTotal();
-  if (currentSearch || currentStatusFilter !== "all") {
-    renderFilteredResults();
+  updateSortHeaderAria();
+
+  const tokens = getSearchTokens();
+  const filtered = getFilteredUsers();
+
+  let visibleUsers = filtered;
+  if (pageSize !== "ALL") {
+    const numericSize = Number(pageSize) || 25;
+    const pageCount = Math.max(1, Math.ceil(filtered.length / numericSize));
+    if (currentPage > pageCount) currentPage = pageCount;
+    const start = (currentPage - 1) * numericSize;
+    visibleUsers = filtered.slice(start, start + numericSize);
   } else {
-    renderPageRows();
+    currentPage = 1;
   }
+
+  renderPagination(filtered);
+
+  if (searchResultsInfo) {
+    searchResultsInfo.style.display = "inline-flex";
+    if (tokens.length > 0 || currentStatusFilter !== "all") {
+      searchResultsInfo.textContent = filtered.length
+        ? `พบ ${filtered.length} รายการ${visibleUsers.length < filtered.length ? ` (แสดง ${visibleUsers.length})` : ""}`
+        : "ไม่พบรายการที่ตรงกับเงื่อนไข";
+    } else {
+      searchResultsInfo.textContent = pageSize === "ALL"
+        ? `แสดงทั้งหมด ${filtered.length} คน`
+        : `แสดง ${visibleUsers.length} จาก ${filtered.length} คน`;
+    }
+  }
+
+  rowsContainer.innerHTML = "";
+  if (visibleUsers.length === 0) {
+    if (studentsTable) studentsTable.style.display = "none";
+    if (emptyState) emptyState.style.display = "flex";
+  } else {
+    if (emptyState) emptyState.style.display = "none";
+    if (studentsTable) studentsTable.style.display = "";
+    const frag = document.createDocumentFragment();
+    visibleUsers.forEach((u) => frag.appendChild(buildRow(u, tokens)));
+    rowsContainer.appendChild(frag);
+  }
+
   updateAdminActionBar();
 }
 
@@ -614,6 +828,7 @@ function updateFilterBadges() {
   const paidCount = allUsers.filter((u) => u.displayStatus === "paid").length;
   const partialCount = allUsers.filter((u) => u.displayStatus === "partial").length;
   const unpaidCount = allUsers.filter((u) => u.displayStatus === "unpaid").length;
+  const terminationCount = allUsers.filter((u) => u.displayStatus === "termination").length;
 
   if (filterAllBtn) {
     filterAllBtn.classList.toggle("active", currentStatusFilter === "all");
@@ -635,137 +850,349 @@ function updateFilterBadges() {
     unpaidFilterToggle.textContent = `ยังไม่จ่าย${unpaidCount > 0 ? ` (${unpaidCount})` : ""}`;
     unpaidFilterToggle.classList.toggle("active", currentStatusFilter === "unpaid");
   }
+  if (terminationFilterToggle) {
+    const showTerm = terminationCount > 0 || currentStatusFilter === "termination";
+    terminationFilterToggle.style.display = showTerm ? "inline-flex" : "none";
+    terminationFilterToggle.textContent = `พ้นสภาพ${terminationCount > 0 ? ` (${terminationCount})` : ""}`;
+    terminationFilterToggle.classList.toggle("active", currentStatusFilter === "termination");
+  }
 }
 
-function renderPageRows() {
-  pagination.classList.remove("hidden");
-  searchResultsInfo.style.display = "none";
-  Array.from(pagination.children).forEach((btn, i) => {
-    btn.classList.toggle("active", i + 1 === currentPage);
-  });
-
-  const start = (currentPage - 1) * PAGE_SIZE;
-  const pageUsers = allUsers.slice(start, start + PAGE_SIZE);
-
-  rowsContainer.innerHTML = "";
-  pageUsers.forEach((u) => rowsContainer.appendChild(buildRow(u)));
+function setStatusFilter(status, { toggle = true } = {}) {
+  if (toggle && currentStatusFilter === status) {
+    currentStatusFilter = "all";
+  } else {
+    currentStatusFilter = status;
+  }
+  currentPage = 1;
+  renderCurrentView();
 }
 
-function renderFilteredResults() {
-  pagination.classList.add("hidden");
+function sortByHeaderButton(btn, th) {
+  if (!studentsTable || !th || !th.parentElement) return;
+  const colIdx = Array.from(th.parentElement.children).indexOf(th);
+  const nextDir = th.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
 
-  const term = currentSearch.trim().toLowerCase();
-  const matches = allUsers.filter((u) => {
-    const matchesTerm = !term || (
-      u.nuid.toLowerCase().includes(term) ||
-      u.name.toLowerCase().includes(term) ||
-      u.email.toLowerCase().includes(term)
-    );
-    let matchesStatus = true;
-    if (currentStatusFilter === "pending") {
-      matchesStatus = u.displayStatus === "pending";
-    } else if (currentStatusFilter === "paid") {
-      matchesStatus = u.displayStatus === "paid";
-    } else if (currentStatusFilter === "partial") {
-      matchesStatus = u.displayStatus === "partial";
-    } else if (currentStatusFilter === "unpaid") {
-      matchesStatus = u.displayStatus === "unpaid";
+  currentSortCol = colIdx;
+  currentSortType = th.dataset.type || "text";
+  currentSortDir = nextDir;
+  updateSortHeaderAria();
+
+  if (pageSize === "ALL" && rowsContainer.children.length > 0) {
+    const existingRows = Array.from(rowsContainer.children);
+    const byNuid = new Map(allUsers.map((u) => [u.nuid, u]));
+    const sortedRows = existingRows.slice().sort((rowA, rowB) => {
+      const uA = byNuid.get(rowA.dataset.nuid);
+      const uB = byNuid.get(rowB.dataset.nuid);
+      return uA && uB ? compareUserObjects(uA, uB) : 0;
+    });
+
+    const canMoveBefore = typeof rowsContainer.moveBefore === "function";
+    for (let i = sortedRows.length - 1; i >= 0; i--) {
+      const node = sortedRows[i];
+      const refNode = i === sortedRows.length - 1 ? null : sortedRows[i + 1];
+      if (node.nextSibling !== refNode) {
+        if (canMoveBefore) {
+          rowsContainer.moveBefore(node, refNode);
+        } else {
+          rowsContainer.insertBefore(node, refNode);
+        }
+      }
     }
-    return matchesTerm && matchesStatus;
+  } else {
+    currentPage = 1;
+    renderCurrentView();
+  }
+
+  if (tableSortStatus) {
+    const labelEl = btn.querySelector("span");
+    const colLabel = labelEl ? labelEl.textContent : th.textContent.trim();
+    tableSortStatus.textContent = `เรียงลำดับตาม ${colLabel} (${nextDir === "ascending" ? "น้อยไปมาก" : "มากไปน้อย"})`;
+  }
+}
+
+if (studentsTable) {
+  studentsTable.addEventListener("command", (e) => {
+    if (e.command !== "--sort" || !e.source) return;
+    const th = e.source.closest("th");
+    if (th) sortByHeaderButton(e.source, th);
   });
 
-  searchResultsInfo.style.display = "block";
-  searchResultsInfo.textContent = matches.length
-    ? `พบ ${matches.length} รายการ`
-    : "ไม่พบรายการที่ตรงกับเงื่อนไข";
-
-  rowsContainer.innerHTML = "";
-  matches.forEach((u) => rowsContainer.appendChild(buildRow(u)));
+  if (!("command" in HTMLButtonElement.prototype)) {
+    studentsTable.addEventListener("click", (e) => {
+      const btn = e.target.closest('button.sort-btn[command="--sort"]');
+      if (!btn) return;
+      const th = btn.closest("th");
+      if (th) sortByHeaderButton(btn, th);
+    });
+  }
 }
 
 if (filterAllBtn) {
-  filterAllBtn.addEventListener("click", () => {
-    currentStatusFilter = "all";
-    renderCurrentView();
-  });
+  filterAllBtn.addEventListener("click", () => setStatusFilter("all", { toggle: false }));
 }
-
 if (pendingFilterToggle) {
-  pendingFilterToggle.addEventListener("click", () => {
-    currentStatusFilter = currentStatusFilter === "pending" ? "all" : "pending";
-    renderCurrentView();
-  });
+  pendingFilterToggle.addEventListener("click", () => setStatusFilter("pending"));
 }
-
 if (paidFilterToggle) {
-  paidFilterToggle.addEventListener("click", () => {
-    currentStatusFilter = currentStatusFilter === "paid" ? "all" : "paid";
-    renderCurrentView();
-  });
+  paidFilterToggle.addEventListener("click", () => setStatusFilter("paid"));
 }
-
 if (partialFilterToggle) {
-  partialFilterToggle.addEventListener("click", () => {
-    currentStatusFilter = currentStatusFilter === "partial" ? "all" : "partial";
+  partialFilterToggle.addEventListener("click", () => setStatusFilter("partial"));
+}
+if (unpaidFilterToggle) {
+  unpaidFilterToggle.addEventListener("click", () => setStatusFilter("unpaid"));
+}
+if (terminationFilterToggle) {
+  terminationFilterToggle.addEventListener("click", () => setStatusFilter("termination"));
+}
+
+if (kpiPaidCard) {
+  kpiPaidCard.addEventListener("click", () => setStatusFilter("paid"));
+}
+if (kpiPendingCard) {
+  kpiPendingCard.addEventListener("click", () => setStatusFilter("pending"));
+}
+if (kpiUnpaidCard) {
+  kpiUnpaidCard.addEventListener("click", () => setStatusFilter("unpaid"));
+}
+
+if (pageSizeSelect) {
+  pageSizeSelect.addEventListener("change", () => {
+    pageSize = pageSizeSelect.value === "ALL" ? "ALL" : (Number(pageSizeSelect.value) || 25);
+    currentPage = 1;
     renderCurrentView();
   });
 }
 
-if (unpaidFilterToggle) {
-  unpaidFilterToggle.addEventListener("click", () => {
-    currentStatusFilter = currentStatusFilter === "unpaid" ? "all" : "unpaid";
+if (resetFiltersBtn) {
+  resetFiltersBtn.addEventListener("click", () => {
+    searchInput.value = "";
+    currentSearch = "";
+    searchClear.classList.remove("show");
+    if (searchKbd) searchKbd.style.display = "";
+    currentStatusFilter = "all";
+    currentPage = 1;
     renderCurrentView();
+    searchInput.focus();
   });
 }
 
 searchInput.addEventListener("input", () => {
   currentSearch = searchInput.value;
-  searchClear.classList.toggle("show", currentSearch.length > 0);
+  currentPage = 1;
+  const hasVal = currentSearch.length > 0;
+  searchClear.classList.toggle("show", hasVal);
+  if (searchKbd) searchKbd.style.display = hasVal ? "none" : "";
   renderCurrentView();
+});
+
+searchInput.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (searchInput.value) {
+      e.preventDefault();
+      searchInput.value = "";
+      currentSearch = "";
+      currentPage = 1;
+      searchClear.classList.remove("show");
+      if (searchKbd) searchKbd.style.display = "";
+      renderCurrentView();
+    } else {
+      searchInput.blur();
+    }
+  }
 });
 
 searchClear.addEventListener("click", () => {
   searchInput.value = "";
   currentSearch = "";
+  currentPage = 1;
   searchClear.classList.remove("show");
+  if (searchKbd) searchKbd.style.display = "";
   renderCurrentView();
   searchInput.focus();
 });
 
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (fastReviewIsOpen) return;
+  const active = document.activeElement;
+  if (active && (
+    active.tagName === "INPUT" ||
+    active.tagName === "TEXTAREA" ||
+    active.tagName === "SELECT" ||
+    active.isContentEditable
+  )) {
+    return;
+  }
+  if (searchInput && toolbar && toolbar.style.display !== "none") {
+    e.preventDefault();
+    searchInput.focus();
+    searchInput.select();
+  }
+});
+
 const STATUS_META = {
-  paid: { label: "จ่ายแล้ว", pillClass: "status-normal", cardClass: "card-normal" },
-  normal: { label: "ปกติ / จ่ายแล้ว", pillClass: "status-normal", cardClass: "card-normal" },
-  pending: { label: "รอตรวจสอบ", pillClass: "status-pending", cardClass: "card-pending" },
-  partial: { label: "ผ่อนจ่าย", pillClass: "status-partial", cardClass: "card-partial" },
-  unpaid: { label: "ยังไม่จ่าย", pillClass: "status-unpaid", cardClass: "card-unpaid" },
-  termination: { label: "พ้นสภาพ", pillClass: "status-termination", cardClass: "card-termination" }
+  paid: { label: "จ่ายแล้ว", pillClass: "status-normal", rowClass: "row-paid" },
+  normal: { label: "ปกติ / จ่ายแล้ว", pillClass: "status-normal", rowClass: "row-paid" },
+  pending: { label: "รอตรวจสอบ", pillClass: "status-pending", rowClass: "row-pending" },
+  partial: { label: "ผ่อนจ่าย", pillClass: "status-partial", rowClass: "row-partial" },
+  unpaid: { label: "ยังไม่จ่าย", pillClass: "status-unpaid", rowClass: "row-unpaid" },
+  termination: { label: "พ้นสภาพ", pillClass: "status-termination", rowClass: "row-termination" }
 };
 
-function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus, displayStatus, slipUrl, slipPublicId, slipMonthId, amount, targetAmount, paidAmount, remainingBalance, amountPaid, paymentMode }) {
-  const row = document.createElement("div");
-  row.className = "stat-row";
-  row.dataset.nuid = nuid;
-
-  const rowIndex = document.createElement("div");
-  rowIndex.className = "row-index";
-  rowIndex.textContent = index;
-  row.appendChild(rowIndex);
-
-  const cardStatus = displayStatus || "unpaid";
-  const meta = STATUS_META[cardStatus] || STATUS_META.unpaid;
-
-  const card = document.createElement("div");
-  card.className = "user-card";
-  applyCardStatusClass(card, cardStatus);
-  if (pendingReview) {
-    card.classList.add("pending-review");
+function appendHighlightedText(parentEl, text, tokens) {
+  const str = String(text ?? "");
+  if (!tokens || tokens.length === 0 || !str) {
+    parentEl.textContent = str;
+    return;
   }
 
-  // Status control select pill: shows current displayStatus (pending, partial, paid, unpaid, termination)
-  // and allows changing student status override (normal, termination, unpaid)
+  const lower = str.toLowerCase();
+  const ranges = [];
+  tokens.forEach((tok) => {
+    if (!tok) return;
+    let pos = 0;
+    while (pos < lower.length) {
+      const idx = lower.indexOf(tok, pos);
+      if (idx === -1) break;
+      ranges.push([idx, idx + tok.length]);
+      pos = idx + tok.length;
+    }
+  });
+
+  if (ranges.length === 0) {
+    parentEl.textContent = str;
+    return;
+  }
+
+  ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const merged = [ranges[0]];
+  for (let i = 1; i < ranges.length; i++) {
+    const prev = merged[merged.length - 1];
+    const cur = ranges[i];
+    if (cur[0] <= prev[1]) {
+      prev[1] = Math.max(prev[1], cur[1]);
+    } else {
+      merged.push(cur);
+    }
+  }
+
+  let cursor = 0;
+  merged.forEach(([start, end]) => {
+    if (start > cursor) {
+      parentEl.appendChild(document.createTextNode(str.slice(cursor, start)));
+    }
+    const mark = document.createElement("mark");
+    mark.className = "search-hl";
+    mark.textContent = str.slice(start, end);
+    parentEl.appendChild(mark);
+    cursor = end;
+  });
+  if (cursor < str.length) {
+    parentEl.appendChild(document.createTextNode(str.slice(cursor)));
+  }
+}
+
+async function copyTextWithToast(text, successMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+  showToast(successMsg);
+}
+
+function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus, displayStatus, slipUrl, slipPublicId, slipMonthId, amount, targetAmount, paidAmount, remainingBalance, amountPaid, paymentMode }, searchTokens = []) {
+  const rowStatus = displayStatus || "unpaid";
+  const meta = STATUS_META[rowStatus] || STATUS_META.unpaid;
+
+  const tr = document.createElement("tr");
+  tr.dataset.nuid = nuid;
+  applyRowStatusClass(tr, rowStatus);
+  if (pendingReview) {
+    tr.classList.add("pending-review");
+  }
+
+  // 1. Index cell
+  const idxTd = document.createElement("td");
+  idxTd.className = "col-idx";
+  idxTd.textContent = String(index);
+  tr.appendChild(idxTd);
+
+  // 2. Nu ID click-to-copy cell
+  const nuidTd = document.createElement("td");
+  nuidTd.className = "col-nuid";
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "nuid-copy-btn";
+  copyBtn.title = `คลิกเพื่อคัดลอกรหัส ${nuid}`;
+  copyBtn.setAttribute("aria-label", `คัดลอกรหัสนิสิต ${nuid}`);
+
+  const nuidSpan = document.createElement("span");
+  appendHighlightedText(nuidSpan, nuid, searchTokens);
+  copyBtn.appendChild(nuidSpan);
+
+  const copyIcon = document.createElement("span");
+  copyIcon.className = "nuid-copy-icon";
+  copyIcon.setAttribute("aria-hidden", "true");
+  copyIcon.textContent = "📋";
+  copyBtn.appendChild(copyIcon);
+
+  copyBtn.addEventListener("click", () => {
+    copyTextWithToast(nuid, `คัดลอกรหัส ${nuid} แล้ว`);
+  });
+  nuidTd.appendChild(copyBtn);
+  tr.appendChild(nuidTd);
+
+  // 3. Student name & email row header cell
+  const studentTh = document.createElement("th");
+  studentTh.scope = "row";
+  studentTh.className = "cell-student";
+
+  const cellInner = document.createElement("div");
+  cellInner.className = "student-cell-inner";
+
+  const avatar = document.createElement("div");
+  avatar.className = "avatar-placeholder";
+  avatar.setAttribute("aria-hidden", "true");
+  avatar.textContent = name && name.trim() ? name.trim()[0].toUpperCase() : "?";
+  cellInner.appendChild(avatar);
+
+  const studentText = document.createElement("div");
+  studentText.className = "student-text";
+
+  const nameEl = document.createElement("div");
+  nameEl.className = "user-name";
+  nameEl.title = name;
+  appendHighlightedText(nameEl, name, searchTokens);
+  studentText.appendChild(nameEl);
+
+  const emailEl = document.createElement("div");
+  emailEl.className = "user-email";
+  emailEl.title = email;
+  appendHighlightedText(emailEl, email, searchTokens);
+  studentText.appendChild(emailEl);
+
+  cellInner.appendChild(studentText);
+  studentTh.appendChild(cellInner);
+  tr.appendChild(studentTh);
+
+  // 4. Inline status dropdown cell
+  const statusTd = document.createElement("td");
+  statusTd.className = "col-status";
+
   const statusSelect = document.createElement("select");
   statusSelect.className = `status-pill ${meta.pillClass}`;
-  statusSelect.dataset.previousValue = cardStatus;
+  statusSelect.dataset.previousValue = rowStatus;
+  statusSelect.setAttribute("aria-label", `สถานะของ ${name}`);
 
   const selectOptions = [
     { value: "normal", label: "ปกติ / จ่ายแล้ว" },
@@ -774,7 +1201,7 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
     { value: "unpaid", label: "ยังไม่จ่าย (รีเซ็ต)" }
   ];
 
-  if (cardStatus === "pending") {
+  if (rowStatus === "pending") {
     selectOptions.unshift({ value: "pending", label: "รอตรวจสอบ" });
   }
 
@@ -782,7 +1209,7 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
     const opt = document.createElement("option");
     opt.value = optData.value;
     opt.textContent = optData.label;
-    if (optData.value === cardStatus || (cardStatus === "paid" && optData.value === "normal")) {
+    if (optData.value === rowStatus || (rowStatus === "paid" && optData.value === "normal")) {
       opt.selected = true;
     }
     statusSelect.appendChild(opt);
@@ -791,49 +1218,79 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
   statusSelect.addEventListener("change", () => {
     const chosen = statusSelect.value;
     if (chosen === "normal" || chosen === "partial" || chosen === "termination" || chosen === "unpaid") {
-      handleStatusChange(nuid, chosen, statusSelect, card);
+      handleStatusChange(nuid, chosen, statusSelect, tr);
     }
   });
-  card.appendChild(statusSelect);
+  statusTd.appendChild(statusSelect);
+  tr.appendChild(statusTd);
 
-  const avatar = document.createElement("div");
-  avatar.className = "avatar-placeholder";
-  // Show first initial so it's not just an empty grey circle
-  avatar.textContent = name && name.trim() ? name.trim()[0].toUpperCase() : "?";
-  card.appendChild(avatar);
+  // 5. Payment summary cell
+  const payTd = document.createElement("td");
+  payTd.className = "col-payment";
 
-  const nameEl = document.createElement("div");
-  nameEl.className = "user-name";
-  nameEl.textContent = `${nuid} - ${name}`;
-  card.appendChild(nameEl);
+  const paySummary = document.createElement("div");
+  paySummary.className = "pay-summary";
 
-  const emailEl = document.createElement("div");
-  emailEl.className = "user-email";
-  emailEl.textContent = email;
-  card.appendChild(emailEl);
+  const payMain = document.createElement("div");
+  payMain.className = "pay-main";
+
+  const paySub = document.createElement("div");
+  paySub.className = "pay-sub";
 
   if (pendingReview && (amountPaid != null || amount != null)) {
-    const pendingInfo = document.createElement("div");
-    pendingInfo.className = "user-amount";
-    pendingInfo.style.color = "var(--warn)";
     const modeLabel = paymentMode === "installment" ? "ผ่อนจ่าย" : (paymentMode === "all" ? "จ่ายเหมาทุกเดือน" : "จ่ายเต็ม");
     const pAmt = amountPaid != null ? amountPaid : (amount || 0);
-    pendingInfo.textContent = `รออนุมัติสลิป ${Number(pAmt).toLocaleString("th-TH")} บาท (${modeLabel})`;
-    card.appendChild(pendingInfo);
+    payMain.classList.add("is-pending");
+    payMain.textContent = `รออนุมัติ ฿${Number(pAmt).toLocaleString("th-TH")}`;
+    paySub.textContent = modeLabel;
+    paySummary.appendChild(payMain);
+    paySummary.appendChild(paySub);
+  } else if (rowStatus === "termination") {
+    payMain.classList.add("is-term");
+    payMain.textContent = "พ้นสภาพ";
+    paySub.textContent = "ไม่นับในยอดรวม";
+    paySummary.appendChild(payMain);
+    paySummary.appendChild(paySub);
   } else if (paidAmount != null && targetAmount != null && paidAmount > 0 && !paid) {
-    // Partial payment — show visual progress badge
     const pct = targetAmount > 0 ? Math.min(100, Math.round((paidAmount / targetAmount) * 100)) : 0;
-    const badge = document.createElement("div");
-    badge.className = "partial-info-badge";
-    badge.innerHTML = `💰 ชำระแล้ว <strong>${Number(paidAmount).toLocaleString("th-TH")}</strong> / ${Number(targetAmount).toLocaleString("th-TH")} บาท (${pct}%) · คงเหลือ <strong>${Number(remainingBalance || 0).toLocaleString("th-TH")} บาท</strong>`;
-    card.appendChild(badge);
+    payMain.classList.add("is-partial");
+    payMain.textContent = `฿${Number(paidAmount).toLocaleString("th-TH")} / ฿${Number(targetAmount).toLocaleString("th-TH")}`;
+    paySub.textContent = `${pct}% · ค้าง ฿${Number(remainingBalance || 0).toLocaleString("th-TH")}`;
+
+    const track = document.createElement("div");
+    track.className = "pay-mini-track";
+    const fill = document.createElement("div");
+    fill.className = "pay-mini-fill";
+    fill.style.width = `${pct}%`;
+    track.appendChild(fill);
+
+    paySummary.appendChild(payMain);
+    paySummary.appendChild(track);
+    paySummary.appendChild(paySub);
   } else if (paid && (paidAmount != null || amount != null)) {
-    const amountEl = document.createElement("div");
-    amountEl.className = "user-amount";
     const displayAmt = paidAmount ?? amount ?? 0;
-    amountEl.textContent = `✅ จ่ายครบแล้ว ${Number(displayAmt).toLocaleString("th-TH")} บาท`;
-    card.appendChild(amountEl);
+    payMain.classList.add("is-paid");
+    payMain.textContent = `฿${Number(displayAmt).toLocaleString("th-TH")}`;
+    paySub.textContent = "ชำระครบแล้ว";
+    paySummary.appendChild(payMain);
+    paySummary.appendChild(paySub);
+  } else {
+    const targetAmt = targetAmount ?? amount ?? 0;
+    payMain.classList.add("is-unpaid");
+    payMain.textContent = targetAmt > 0 ? `ค้าง ฿${Number(targetAmt).toLocaleString("th-TH")}` : "ยังไม่ชำระ";
+    paySummary.appendChild(payMain);
+    if (targetAmt > 0) {
+      paySub.textContent = "ยังไม่มีสลิป";
+      paySummary.appendChild(paySub);
+    }
   }
+
+  payTd.appendChild(paySummary);
+  tr.appendChild(payTd);
+
+  // 6. Actions cell
+  const actionsTd = document.createElement("td");
+  actionsTd.className = "col-actions";
 
   const actions = document.createElement("div");
   actions.className = "card-actions";
@@ -848,89 +1305,132 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
     actions.appendChild(viewLink);
 
     if (pendingReview) {
-      const approveLink = document.createElement("a");
-      approveLink.href = "#";
-      approveLink.className = "action-btn-approve";
-      approveLink.textContent = "✅ อนุมัติ";
-      approveLink.addEventListener("click", (e) => {
-        e.preventDefault();
+      const fastBtn = document.createElement("button");
+      fastBtn.type = "button";
+      fastBtn.className = "action-btn-fast";
+      fastBtn.title = "เปิดในโหมดตรวจสลิปด่วน";
+      fastBtn.textContent = "⚡ ตรวจ";
+      fastBtn.addEventListener("click", () => {
+        openFastReviewForUser(nuid, slipMonthId);
+      });
+      actions.appendChild(fastBtn);
+
+      const approveBtn = document.createElement("button");
+      approveBtn.type = "button";
+      approveBtn.className = "action-btn-approve";
+      approveBtn.textContent = "✅ อนุมัติ";
+      approveBtn.addEventListener("click", () => {
         const declaredAmount = amountPaid != null ? amountPaid : (amount || 0);
-        handleApprove(nuid, approveLink, declaredAmount, slipMonthId);
+        handleApprove(nuid, approveBtn, declaredAmount, slipMonthId);
       });
-      actions.appendChild(approveLink);
+      actions.appendChild(approveBtn);
 
-      const rejectLink = document.createElement("a");
-      rejectLink.href = "#";
-      rejectLink.className = "action-btn-delete";
-      rejectLink.textContent = "❌ ปฏิเสธ";
-      rejectLink.addEventListener("click", (e) => {
-        e.preventDefault();
-        handleReject(nuid, slipPublicId, rejectLink, slipMonthId);
+      const rejectBtn = document.createElement("button");
+      rejectBtn.type = "button";
+      rejectBtn.className = "action-btn-delete";
+      rejectBtn.title = "ปฏิเสธสลิป";
+      rejectBtn.setAttribute("aria-label", `ปฏิเสธสลิปของ ${nuid}`);
+      rejectBtn.textContent = "❌";
+      rejectBtn.addEventListener("click", () => {
+        handleReject(nuid, slipPublicId, rejectBtn, slipMonthId);
       });
-      actions.appendChild(rejectLink);
+      actions.appendChild(rejectBtn);
     } else {
-      const deleteLink = document.createElement("a");
-      deleteLink.href = "#";
-      deleteLink.className = "action-btn-delete";
-      deleteLink.textContent = "🗑 รีเซ็ต";
-      deleteLink.addEventListener("click", (e) => {
-        e.preventDefault();
-        handleDelete(nuid, slipPublicId, deleteLink, slipMonthId);
+      if (paidAmount != null && paidAmount > 0 && !paid) {
+        const markPaidBtn = document.createElement("button");
+        markPaidBtn.type = "button";
+        markPaidBtn.className = "action-btn-approve";
+        markPaidBtn.textContent = "✓ จ่ายครบ";
+        markPaidBtn.addEventListener("click", () => {
+          handleStatusChange(nuid, "normal", statusSelect, tr);
+        });
+        actions.appendChild(markPaidBtn);
+      }
+
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "action-btn-delete";
+      deleteBtn.textContent = "🗑 รีเซ็ต";
+      deleteBtn.addEventListener("click", () => {
+        handleDelete(nuid, slipPublicId, deleteBtn, slipMonthId);
       });
-      actions.appendChild(deleteLink);
+      actions.appendChild(deleteBtn);
     }
+  } else if (rowStatus === "termination") {
+    const termSpan = document.createElement("span");
+    termSpan.className = "action-no-slip";
+    termSpan.textContent = "พ้นสภาพ";
+    actions.appendChild(termSpan);
+  } else if (paidAmount != null && paidAmount > 0 && !paid) {
+    const markPaidBtn = document.createElement("button");
+    markPaidBtn.type = "button";
+    markPaidBtn.className = "action-btn-approve";
+    markPaidBtn.textContent = "✓ จ่ายครบ";
+    markPaidBtn.addEventListener("click", () => {
+      handleStatusChange(nuid, "normal", statusSelect, tr);
+    });
+    actions.appendChild(markPaidBtn);
+
+    const editPartialBtn = document.createElement("button");
+    editPartialBtn.type = "button";
+    editPartialBtn.className = "action-btn-edit-partial";
+    editPartialBtn.textContent = "✏️ แก้ไขยอด";
+    editPartialBtn.addEventListener("click", () => {
+      handleStatusChange(nuid, "partial", statusSelect, tr);
+    });
+    actions.appendChild(editPartialBtn);
+
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "action-btn-delete";
+    resetBtn.textContent = "🔄 รีเซ็ต";
+    resetBtn.addEventListener("click", () => {
+      handleStatusChange(nuid, "unpaid", statusSelect, tr);
+    });
+    actions.appendChild(resetBtn);
+  } else if (paid) {
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "action-btn-delete";
+    resetBtn.textContent = "🔄 รีเซ็ต";
+    resetBtn.title = "รีเซ็ตเป็นยังไม่จ่าย";
+    resetBtn.addEventListener("click", () => {
+      handleStatusChange(nuid, "unpaid", statusSelect, tr);
+    });
+    actions.appendChild(resetBtn);
   } else {
-    if (paidAmount != null && paidAmount > 0 && !paid) {
-      // Has partial admin-recorded payment but no slip — show edit partial + reset
-      const editPartialLink = document.createElement("a");
-      editPartialLink.href = "#";
-      editPartialLink.className = "action-btn-edit-partial";
-      editPartialLink.textContent = "✏️ แก้ไขยอดผ่อน";
-      editPartialLink.addEventListener("click", (e) => {
-        e.preventDefault();
-        handleStatusChange(nuid, "partial", statusSelect, card);
-      });
-      actions.appendChild(editPartialLink);
+    const quickPaidBtn = document.createElement("button");
+    quickPaidBtn.type = "button";
+    quickPaidBtn.className = "action-btn-approve";
+    quickPaidBtn.textContent = "✓ จ่ายแล้ว";
+    quickPaidBtn.addEventListener("click", () => {
+      handleStatusChange(nuid, "normal", statusSelect, tr);
+    });
+    actions.appendChild(quickPaidBtn);
 
-      const resetLink = document.createElement("a");
-      resetLink.href = "#";
-      resetLink.className = "action-btn-delete";
-      resetLink.textContent = "🔄 รีเซ็ต";
-      resetLink.addEventListener("click", (e) => {
-        e.preventDefault();
-        handleStatusChange(nuid, "unpaid", statusSelect, card);
-      });
-      actions.appendChild(resetLink);
-    } else if (paid) {
-      const resetLink = document.createElement("a");
-      resetLink.href = "#";
-      resetLink.className = "action-btn-delete";
-      resetLink.textContent = "🔄 รีเซ็ตเป็นยังไม่จ่าย";
-      resetLink.addEventListener("click", (e) => {
-        e.preventDefault();
-        handleStatusChange(nuid, "unpaid", statusSelect, card);
-      });
-      actions.appendChild(resetLink);
-    } else {
-      const noSlip = document.createElement("span");
-      noSlip.className = "action-no-slip";
-      noSlip.textContent = "ยังไม่มีสลิป";
-      actions.appendChild(noSlip);
-    }
+    const quickPartialBtn = document.createElement("button");
+    quickPartialBtn.type = "button";
+    quickPartialBtn.className = "action-btn-edit-partial";
+    quickPartialBtn.textContent = "ผ่อนจ่าย";
+    quickPartialBtn.addEventListener("click", () => {
+      handleStatusChange(nuid, "partial", statusSelect, tr);
+    });
+    actions.appendChild(quickPartialBtn);
   }
 
-  card.appendChild(actions);
-  row.appendChild(card);
-  return row;
+  actionsTd.appendChild(actions);
+  tr.appendChild(actionsTd);
+  return tr;
 }
 
-function applyCardStatusClass(card, studentStatus) {
-  Object.values(STATUS_META).forEach((meta) => card.classList.remove(meta.cardClass));
+function applyRowStatusClass(rowEl, studentStatus) {
+  Object.values(STATUS_META).forEach((meta) => rowEl.classList.remove(meta.rowClass));
   const meta = STATUS_META[studentStatus] || STATUS_META.unpaid;
-  card.classList.add(meta.cardClass);
+  rowEl.classList.add(meta.rowClass);
 }
 
-async function handleStatusChange(nuid, newStatus, selectEl, card) {
+async function handleStatusChange(nuid, newStatus, selectEl, rowEl) {
+  if (actionInFlight) return;
   const previousValue = selectEl.dataset.previousValue;
   let paidAmount = null;
 
@@ -971,9 +1471,19 @@ async function handleStatusChange(nuid, newStatus, selectEl, card) {
 
     selectEl.className = `status-pill ${STATUS_META[newStatus].pillClass}`;
     selectEl.dataset.previousValue = newStatus;
-    applyCardStatusClass(card, newStatus);
+    if (rowEl) applyRowStatusClass(rowEl, newStatus);
 
-    await loadDashboard();
+    if (newStatus === "partial") {
+      showToast(`บันทึกยอดผ่อน ${nuid}: ฿${paidAmount.toLocaleString("th-TH")}`);
+    } else if (newStatus === "normal") {
+      showToast(`บันทึก ${nuid} เป็น "จ่ายแล้ว"`);
+    } else if (newStatus === "termination") {
+      showToast(`อัปเดต ${nuid} เป็น "พ้นสภาพ"`);
+    } else {
+      showToast(`รีเซ็ตสถานะ ${nuid} เป็น "ยังไม่จ่าย"`);
+    }
+
+    await refreshDashboardSilentlyAfterMutation();
   } catch (err) {
     console.error("Status update failed:", err);
     alert("เปลี่ยนสถานะไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
@@ -1002,6 +1512,7 @@ async function handleApprove(nuid, triggerEl, declaredAmount, targetMonthId) {
 
   const originalText = triggerEl.textContent;
   triggerEl.textContent = "กำลังอนุมัติ...";
+  if ("disabled" in triggerEl) triggerEl.disabled = true;
   actionInFlight = true;
 
   try {
@@ -1016,14 +1527,14 @@ async function handleApprove(nuid, triggerEl, declaredAmount, targetMonthId) {
       throw new Error(errBody.error || "Approve failed");
     }
 
-    // Reload this row's data from Firestore rather than guessing the
-    // new state locally, so the UI always reflects what's really saved.
-    await loadDashboard();
+    showToast(`อนุมัติสลิป ${nuid} (฿${verifiedAmount.toLocaleString("th-TH")}) แล้ว`);
+    await refreshDashboardSilentlyAfterMutation();
   } catch (err) {
     console.error("Approve failed:", err);
     alert("อนุมัติไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
     triggerEl.textContent = originalText;
   } finally {
+    if ("disabled" in triggerEl) triggerEl.disabled = false;
     actionInFlight = false;
   }
 }
@@ -1038,6 +1549,7 @@ async function handleReject(nuid, slipPublicId, triggerEl, targetMonthId) {
 
   const originalText = triggerEl.textContent;
   triggerEl.textContent = "กำลังปฏิเสธ...";
+  if ("disabled" in triggerEl) triggerEl.disabled = true;
   actionInFlight = true;
 
   try {
@@ -1053,13 +1565,14 @@ async function handleReject(nuid, slipPublicId, triggerEl, targetMonthId) {
       throw new Error(errBody.error || "Reject failed");
     }
 
-    // Reload so the row reflects the new rejected state immediately.
-    await loadDashboard();
+    showToast(`ปฏิเสธสลิป ${nuid} แล้ว`);
+    await refreshDashboardSilentlyAfterMutation();
   } catch (err) {
     console.error("Reject failed:", err);
     alert("ปฏิเสธไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
     triggerEl.textContent = originalText;
   } finally {
+    if ("disabled" in triggerEl) triggerEl.disabled = false;
     actionInFlight = false;
   }
 }
@@ -1073,6 +1586,7 @@ async function handleDelete(nuid, slipPublicId, triggerEl, targetMonthId) {
 
   const originalText = triggerEl.textContent;
   triggerEl.textContent = "กำลังลบ...";
+  if ("disabled" in triggerEl) triggerEl.disabled = true;
   actionInFlight = true;
 
   try {
@@ -1088,14 +1602,14 @@ async function handleDelete(nuid, slipPublicId, triggerEl, targetMonthId) {
       throw new Error(errBody.error || "Delete failed");
     }
 
-    // Reload this row's data from Firestore rather than guessing the
-    // new state locally, so the UI always reflects what's really saved.
-    await loadDashboard();
+    showToast(`รีเซ็ตสลิป ${nuid} แล้ว`);
+    await refreshDashboardSilentlyAfterMutation();
   } catch (err) {
     console.error("Delete failed:", err);
     alert("ลบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
     triggerEl.textContent = originalText;
   } finally {
+    if ("disabled" in triggerEl) triggerEl.disabled = false;
     actionInFlight = false;
   }
 }
@@ -1183,6 +1697,21 @@ function updateFastReviewBtn() {
       closeFastReview();
     }
   }
+}
+
+function openFastReviewForUser(nuid, slipMonthId) {
+  const pending = getPendingReviewItems();
+  if (pending.length === 0) {
+    showToast("ไม่มีสลิปที่รอตรวจสอบในขณะนี้");
+    return;
+  }
+  let idx = pending.findIndex(
+    (item) => item.nuid === nuid && (!slipMonthId || item.slipMonthId === slipMonthId)
+  );
+  if (idx === -1) {
+    idx = pending.findIndex((item) => item.nuid === nuid);
+  }
+  openFastReview(idx >= 0 ? idx : 0);
 }
 
 function openFastReview(startIndex = 0) {
@@ -1563,11 +2092,15 @@ function updateAdminActionBar() {
   const hasData = allUsers.length > 0;
   adminActionBar.style.display = hasData ? "flex" : "none";
 
-  // "Copy Unpaid" button only shows when unpaid filter is active
+  // Show "Copy Unpaid" whenever there are unpaid students in the active month view
   if (copyUnpaidBtn) {
-    const isUnpaidFilter = currentStatusFilter === "unpaid";
     const unpaidUsers = allUsers.filter((u) => u.displayStatus === "unpaid");
-    copyUnpaidBtn.style.display = (isUnpaidFilter && unpaidUsers.length > 0) ? "inline-flex" : "none";
+    copyUnpaidBtn.style.display = unpaidUsers.length > 0 ? "inline-flex" : "none";
+    const label = `📋 คัดลอกค้างชำระ (${unpaidUsers.length})`;
+    copyUnpaidBtn.dataset.defaultLabel = label;
+    if (!copyUnpaidBtn.classList.contains("copied")) {
+      copyUnpaidBtn.textContent = label;
+    }
   }
 }
 
@@ -1668,29 +2201,21 @@ function buildUnpaidMessage() {
 
 if (copyUnpaidBtn) {
   let copyUnpaidTimer = null;
-  const copyUnpaidOrigText = copyUnpaidBtn.textContent.trim();
   copyUnpaidBtn.addEventListener("click", async () => {
     const msg = buildUnpaidMessage();
-    if (!msg) return;
-
-    try {
-      await navigator.clipboard.writeText(msg);
-    } catch {
-      // Fallback for older browsers
-      const ta = document.createElement("textarea");
-      ta.value = msg;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
+    if (!msg) {
+      showToast("ไม่มีรายชื่อผู้ค้างชำระในเดือนนี้");
+      return;
     }
+
+    await copyTextWithToast(msg, "คัดลอกรายชื่อผู้ค้างชำระแล้ว");
 
     if (copyUnpaidTimer) clearTimeout(copyUnpaidTimer);
     copyUnpaidBtn.textContent = "✅ คัดลอกแล้ว!";
     copyUnpaidBtn.classList.add("copied");
     copyUnpaidTimer = setTimeout(() => {
-      copyUnpaidBtn.textContent = copyUnpaidOrigText;
       copyUnpaidBtn.classList.remove("copied");
+      copyUnpaidBtn.textContent = copyUnpaidBtn.dataset.defaultLabel || "📋 คัดลอกค้างชำระ";
       copyUnpaidTimer = null;
     }, 2500);
   });
