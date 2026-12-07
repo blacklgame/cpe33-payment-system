@@ -1,4 +1,9 @@
 (function () {
+  // Vercel Web Analytics queue stub (external file to stay strict-CSP compliant)
+  window.va = window.va || function () {
+    (window.vaq = window.vaq || []).push(arguments);
+  };
+
   try {
     var saved = localStorage.getItem("color-scheme");
     if (saved === "light" || saved === "dark") {
