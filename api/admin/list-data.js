@@ -41,6 +41,9 @@ if (!admin.apps.length) {
   });
 }
 
+const USERS_CACHE_TTL_MS = 5 * 60_000;
+let usersCache = { data: null, expiresAt: 0 };
+
 module.exports = async function handler(request, response) {
   if (request.method !== "POST" && request.method !== "GET") {
     response.status(405).json({ error: "Method not allowed" });
@@ -72,14 +75,22 @@ module.exports = async function handler(request, response) {
 
     const db = admin.firestore();
 
+    const now = Date.now();
+    const needUsers = !(usersCache.data && now < usersCache.expiresAt);
     const [usersSnap, paymentsSnap, monthsSnap, monthlySnap] = await Promise.all([
-      db.collection("users").get(),
+      needUsers ? db.collection("users").get() : Promise.resolve(null),
       db.collection("payments").get(),
       db.collection("months").get(),
       db.collectionGroup("months").get()
     ]);
 
-    const users = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    let users;
+    if (usersSnap) {
+      users = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      usersCache = { data: users, expiresAt: Date.now() + USERS_CACHE_TTL_MS };
+    } else {
+      users = usersCache.data;
+    }
 
     const payments = paymentsSnap.docs.map((d) => {
       const data = d.data();

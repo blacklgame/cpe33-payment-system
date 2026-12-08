@@ -532,6 +532,7 @@ async function loadDashboard() {
     if (kpiStrip) kpiStrip.style.display = "";
     if (toolbar) toolbar.style.display = "";
     if (tableRegion) tableRegion.style.display = "";
+    lastFetchAt = Date.now();
     applyCurrentMonth();
 
     // Data's in and rendered -- start (or keep) the background poll
@@ -563,9 +564,10 @@ async function loadDashboard() {
    is in flight, while Fast Review is open, or while editing a row
    status dropdown, so a poll can't disrupt active interactions.
 ------------------------------------------------------------ */
-const AUTO_REFRESH_MS = 12000;
+const AUTO_REFRESH_MS = 120_000;
 let autoRefreshTimer = null;
 let actionInFlight = false;
+let lastFetchAt = 0;
 
 function startAutoRefresh() {
   if (autoRefreshTimer) return; // already running
@@ -579,10 +581,16 @@ function stopAutoRefresh() {
   }
 }
 
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && everConfirmedAdmin && Date.now() - lastFetchAt > 60_000) {
+    refreshDashboardSilently(false);
+  }
+});
+
 async function refreshDashboardSilently(force = false) {
   if (!everConfirmedAdmin || !currentAdminUser) return;
   if (!force) {
-    if (actionInFlight || fastReviewIsOpen) return;
+    if (document.hidden || actionInFlight || fastReviewIsOpen) return;
     const activeEl = document.activeElement;
     if (activeEl && rowsContainer && rowsContainer.contains(activeEl) && activeEl.tagName === "SELECT") {
       return;
@@ -600,6 +608,7 @@ async function refreshDashboardSilently(force = false) {
     const { users, payments, months, monthlyPayments } = await res.json();
     if (users.length === 0 || !months || months.length === 0) return;
 
+    lastFetchAt = Date.now();
     rawUsers = users;
     rawPayments = payments;
     rawMonths = months;
@@ -2108,9 +2117,25 @@ window.addEventListener("keydown", (e) => {
 ------------------------------------------------------------ */
 
 const adminActionBar = document.getElementById("adminActionBar");
+const refreshDashBtn = document.getElementById("refreshDashBtn");
 const exportCsvBtn   = document.getElementById("exportCsvBtn");
 const exportMatrixCsvBtn = document.getElementById("exportMatrixCsvBtn");
 const copyUnpaidBtn  = document.getElementById("copyUnpaidBtn");
+
+if (refreshDashBtn) {
+  const origRefreshLabel = refreshDashBtn.textContent.trim();
+  refreshDashBtn.addEventListener("click", async () => {
+    refreshDashBtn.disabled = true;
+    refreshDashBtn.textContent = "⏳ กำลังโหลด...";
+    try {
+      await refreshDashboardSilently(true);
+      showToast("อัปเดตข้อมูลล่าสุดแล้ว");
+    } finally {
+      refreshDashBtn.disabled = false;
+      refreshDashBtn.textContent = origRefreshLabel;
+    }
+  });
+}
 
 // Native <dialog> refs: Reject Reason & Student Detail Drawer
 const rejectReasonDialog  = document.getElementById("rejectReasonDialog");

@@ -102,6 +102,12 @@ module.exports = async function handler(request, response) {
     return;
   } catch (err) {
     console.error("mint-session failed:", err);
+    if (err && (err.code === 8 || String(err.message || "").includes("RESOURCE_EXHAUSTED"))) {
+      response.status(503).json({
+        error: "ระบบฐานข้อมูลใช้งานครบโควตาประจำวันชั่วคราว กรุณาลองใหม่หลังเวลา 15:00 น."
+      });
+      return;
+    }
     response.status(500).json({ error: "Internal server error" });
   }
 };

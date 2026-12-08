@@ -31,9 +31,31 @@ if (!admin.apps.length) {
   }
 }
 
+const ADMIN_CACHE_TTL_MS = 5 * 60_000;
+const adminCache = new Map();
+
+function getCachedAdmin(email) {
+  const entry = adminCache.get(email);
+  if (!entry) return undefined;
+  if (Date.now() >= entry.expiresAt) {
+    adminCache.delete(email);
+    return undefined;
+  }
+  return entry.isAdmin;
+}
+
+function setCachedAdmin(email, isAdmin) {
+  if (adminCache.size > 500) adminCache.clear();
+  adminCache.set(email, { isAdmin, expiresAt: Date.now() + ADMIN_CACHE_TTL_MS });
+  return isAdmin;
+}
+
 async function checkIsAdmin(email) {
   if (!email || typeof email !== "string") return false;
   const lowerEmail = email.toLowerCase().trim();
+
+  const cached = getCachedAdmin(lowerEmail);
+  if (cached !== undefined) return cached;
 
   // 1. Try checking Firestore database
   if (admin.apps.length) {
@@ -44,9 +66,9 @@ async function checkIsAdmin(email) {
       if (adminDoc.exists) {
         const data = adminDoc.data();
         if (data && data.enabled === false) {
-          return false;
+          return setCachedAdmin(lowerEmail, false);
         }
-        return true;
+        return setCachedAdmin(lowerEmail, true);
       }
 
       // Fallback: list all admins and check case-insensitively (handles manual creation casing / field mistakes)
@@ -58,11 +80,12 @@ async function checkIsAdmin(email) {
 
         if (docIdLower === lowerEmail || emailField === lowerEmail) {
           if (data && data.enabled === false) {
-            return false;
+            return setCachedAdmin(lowerEmail, false);
           }
-          return true;
+          return setCachedAdmin(lowerEmail, true);
         }
       }
+      return setCachedAdmin(lowerEmail, false);
     } catch (err) {
       console.warn("Failed to check admin status in Firestore, falling back:", err.message);
     }

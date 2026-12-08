@@ -21,6 +21,10 @@ if (!admin.apps.length) {
   admin.initializeApp({ credential: admin.credential.cert(JSON.parse(saJson)) });
 }
 
+const CACHE_TTL_MS = 60_000;
+let batchProgressCache = { data: null, expiresAt: 0 };
+let eventsListCache = { data: null, expiresAt: 0 };
+
 module.exports = async function handler(req, res) {
   if (req.method !== "GET") {
     res.status(405).json({ error: "Method not allowed" });
@@ -45,6 +49,12 @@ module.exports = async function handler(req, res) {
 
     if (action === "batch-progress") {
       res.setHeader("Cache-Control", "private, max-age=10");
+      const now = Date.now();
+      if (batchProgressCache.data && now < batchProgressCache.expiresAt) {
+        res.status(200).json(batchProgressCache.data);
+        return;
+      }
+
       const { allMonthsSnap, months, totalUsers } = await computeBatchProgress(db);
 
       // Self-heal stale cached counts on /months/{id} docs in the background
@@ -67,12 +77,19 @@ module.exports = async function handler(req, res) {
         console.warn("batch-progress self-heal skipped:", healErr.message);
       }
 
-      res.status(200).json({ months, totalUsers });
+      const payload = { months, totalUsers };
+      batchProgressCache = { data: payload, expiresAt: Date.now() + CACHE_TTL_MS };
+      res.status(200).json(payload);
       return;
     }
 
     // Set Cache Headers for events list
     res.setHeader("Cache-Control", "private, max-age=5");
+    if (eventsListCache.data && Date.now() < eventsListCache.expiresAt) {
+      res.status(200).json(eventsListCache.data);
+      return;
+    }
+
     const [eventsSnap, txSnap, monthlySnap] = await Promise.all([
       db.collection("events").orderBy("createdAt", "asc").get(),
       db.collectionGroup("transactions").get(),
@@ -154,7 +171,9 @@ module.exports = async function handler(req, res) {
       };
     });
 
-    res.status(200).json({ events, monthlyIncomeTotal, monthlyPaidCount });
+    const eventsPayload = { events, monthlyIncomeTotal, monthlyPaidCount };
+    eventsListCache = { data: eventsPayload, expiresAt: Date.now() + CACHE_TTL_MS };
+    res.status(200).json(eventsPayload);
   } catch (err) {
     console.error("pub-list-events failed:", err);
     res.status(500).json({ error: "Internal server error" });
