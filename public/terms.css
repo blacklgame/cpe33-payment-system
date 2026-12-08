@@ -109,6 +109,20 @@ main.terms-main {
   color: var(--gold-text);
 }
 
+.terms-warn-box {
+  background: var(--warn-soft);
+  border: 1px solid color-mix(in oklab, var(--warn) 35%, transparent);
+  border-radius: var(--radius-md);
+  padding: 14px 18px;
+  font-size: 0.9rem;
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.terms-warn-box strong {
+  color: var(--warn);
+}
+
 .terms-footer-nav {
   display: flex;
   justify-content: center;
