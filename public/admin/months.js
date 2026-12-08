@@ -13,6 +13,7 @@
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
 import { auth } from "./firebase-admin.js";
 import { touchActivity, checkIsInactive, clearActivity } from "../auth-session.js";
+import { lastDayOfMonth, computeMonthLedger, formatThaiDate } from "../dues-ledger.js";
 
 const welcomeMsg = document.getElementById("welcomeMsg");
 const loadingText = document.getElementById("loadingText");
@@ -22,6 +23,9 @@ const monthForm = document.getElementById("monthForm");
 const monthSelect = document.getElementById("monthSelect");
 const yearInput = document.getElementById("yearInput");
 const amountInput = document.getElementById("amountInput");
+const dueDateInput = document.getElementById("dueDateInput");
+const lateFeePerDayInput = document.getElementById("lateFeePerDayInput");
+const lateFeeMaxInput = document.getElementById("lateFeeMaxInput");
 const monthSubmitBtn = document.getElementById("monthSubmitBtn");
 const monthFormStatus = document.getElementById("monthFormStatus");
 const totalsCard = document.getElementById("totalsCard");
@@ -44,6 +48,19 @@ THAI_MONTHS.forEach((name, i) => {
 const now = new Date();
 yearInput.value = now.getFullYear();
 monthSelect.value = String(now.getMonth() + 1);
+
+function syncDefaultDueDate() {
+  if (!dueDateInput) return;
+  const y = Number(yearInput.value);
+  const m = Number(monthSelect.value);
+  if (Number.isInteger(y) && y >= 2000 && y <= 2100 && Number.isInteger(m) && m >= 1 && m <= 12) {
+    dueDateInput.value = lastDayOfMonth(y, m);
+  }
+}
+
+syncDefaultDueDate();
+yearInput.addEventListener("change", syncDefaultDueDate);
+monthSelect.addEventListener("change", syncDefaultDueDate);
 
 let currentAdminUser = null;
 let everConfirmedAdmin = false;
@@ -176,15 +193,14 @@ function computeMonthStats(monthDef, monthlyPayments, terminatedNuids = new Set(
     if (terminatedNuids.has(nuid)) return;
     const record = byMonth[monthId];
     if (!record) return;
-    const target = record.targetAmount || record.amount || monthDef.amount || 0;
-    const paidAmt = typeof record.paidAmount === "number" ? record.paidAmount : (record.paid ? target : 0);
-    totalCollected += paidAmt;
+    const ledger = computeMonthLedger(monthDef, record);
+    totalCollected += ledger.paidAmount;
 
-    if (record.paid || (paidAmt >= target && target > 0)) {
+    if (ledger.paid) {
       paidCount += 1;
-    } else if (record.reviewStatus === "pending") {
+    } else if (ledger.reviewStatus === "pending") {
       pendingCount += 1;
-      totalPending += (record.amountPaid || target);
+      totalPending += (record.amountPaid || ledger.totalDue);
     }
   });
 
@@ -294,14 +310,32 @@ function buildMonthCard(m, stats) {
   `;
   card.appendChild(statsRow);
 
+  const policyRow = document.createElement("div");
+  policyRow.className = "month-card-policy";
+  const rate = Number(m.lateFeePerDay) || 0;
+  const maxFee = Number(m.lateFeeMax) || 0;
+  const policyPill = document.createElement("span");
+  if (m.dueDate && rate > 0 && maxFee > 0) {
+    policyPill.className = "policy-pill";
+    policyPill.textContent = `⏰ ครบกำหนด ${formatThaiDate(m.dueDate) || m.dueDate} · ปรับ ${rate}฿/วัน (สูงสุด ${maxFee}฿)`;
+  } else if (m.dueDate) {
+    policyPill.className = "policy-pill policy-pill-muted";
+    policyPill.textContent = `📅 ครบกำหนด ${formatThaiDate(m.dueDate) || m.dueDate} · ไม่มีค่าปรับ`;
+  } else {
+    policyPill.className = "policy-pill policy-pill-muted";
+    policyPill.textContent = "ไม่มีค่าปรับล่าช้า";
+  }
+  policyRow.appendChild(policyPill);
+  card.appendChild(policyRow);
+
   const actions = document.createElement("div");
   actions.className = "month-card-actions";
 
   const editBtn = document.createElement("button");
   editBtn.type = "button";
   editBtn.className = "month-edit-btn";
-  editBtn.textContent = "✏️ แก้ไขยอดเงิน";
-  editBtn.addEventListener("click", () => handleEditMonthAmount(m, editBtn));
+  editBtn.textContent = "✏️ แก้ไขเดือน / ค่าปรับ";
+  editBtn.addEventListener("click", () => handleEditMonth(m));
   actions.appendChild(editBtn);
 
   const deleteBtn = document.createElement("button");
@@ -316,45 +350,28 @@ function buildMonthCard(m, stats) {
   return card;
 }
 
-async function handleEditMonthAmount(m, triggerEl) {
-  const currentAmt = Number(m.amount || 0);
-  const input = window.prompt(
-    `แก้ไขจำนวนเงินที่ต้องชำระสำหรับเดือน "${m.label || m.id}" (บาท):\n(ข้อมูลสลิปและประวัติการชำระเงินเดิมของนิสิตจะไม่สูญหาย)`,
-    currentAmt || ""
-  );
-  if (input === null) return;
-  const newAmount = Number(input.trim());
-  if (!Number.isFinite(newAmount) || newAmount <= 0) {
-    alert("กรุณากรอกจำนวนเงินให้ถูกต้อง");
-    return;
+function handleEditMonth(m) {
+  const yr = Number(m.year || m.id.split("-")[0]);
+  const mo = Number(m.month || m.id.split("-")[1]);
+
+  yearInput.value = yr;
+  monthSelect.value = String(mo);
+  amountInput.value = Number(m.amount || 0) || "";
+  if (dueDateInput) {
+    dueDateInput.value = m.dueDate || lastDayOfMonth(yr, mo);
+  }
+  if (lateFeePerDayInput) {
+    lateFeePerDayInput.value = m.lateFeePerDay != null ? String(m.lateFeePerDay) : "0";
+  }
+  if (lateFeeMaxInput) {
+    lateFeeMaxInput.value = m.lateFeeMax != null ? String(m.lateFeeMax) : "0";
   }
 
-  const originalText = triggerEl.textContent;
-  triggerEl.disabled = true;
-  triggerEl.textContent = "กำลังบันทึก...";
-
-  try {
-    const yr = Number(m.year || m.id.split("-")[0]);
-    const mo = Number(m.month || m.id.split("-")[1]);
-
-    const res = await authorizedFetch("/api/admin/create-month", {
-      year: yr,
-      month: mo,
-      amount: newAmount
-    });
-
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}));
-      throw new Error(errBody.error || "Edit failed");
-    }
-
-    await loadMonths();
-  } catch (err) {
-    console.error("Edit month amount failed:", err);
-    alert("แก้ไขจำนวนเงินไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");
-    triggerEl.disabled = false;
-    triggerEl.textContent = originalText;
-  }
+  monthFormStatus.textContent = `กำลังแก้ไข "${m.label || m.id}" — ปรับข้อมูลแล้วกด "บันทึกเดือนนี้"`;
+  monthFormStatus.className = "status-text";
+  monthForm.scrollIntoView({ behavior: "smooth", block: "center" });
+  amountInput.focus();
+  amountInput.select();
 }
 
 async function handleDeleteMonth(m, triggerEl) {
@@ -389,6 +406,9 @@ monthForm.addEventListener("submit", async (e) => {
   const year = Number(yearInput.value);
   const month = Number(monthSelect.value);
   const amount = Number(amountInput.value);
+  const dueDate = dueDateInput ? dueDateInput.value.trim() : "";
+  const lateFeePerDay = lateFeePerDayInput ? Number(lateFeePerDayInput.value) : 1;
+  const lateFeeMax = lateFeeMaxInput ? Number(lateFeeMaxInput.value) : 5;
 
   monthFormStatus.textContent = "";
   monthFormStatus.className = "status-text";
@@ -403,12 +423,24 @@ monthForm.addEventListener("submit", async (e) => {
     monthFormStatus.className = "status-text error";
     return;
   }
+  if (!Number.isFinite(lateFeePerDay) || lateFeePerDay < 0 || !Number.isFinite(lateFeeMax) || lateFeeMax < 0) {
+    monthFormStatus.textContent = "กรุณากรอกค่าปรับล่าช้าให้ถูกต้อง (0 ขึ้นไป)";
+    monthFormStatus.className = "status-text error";
+    return;
+  }
 
   monthSubmitBtn.disabled = true;
   monthSubmitBtn.textContent = "กำลังบันทึก...";
 
   try {
-    const res = await authorizedFetch("/api/admin/create-month", { year, month, amount });
+    const res = await authorizedFetch("/api/admin/create-month", {
+      year,
+      month,
+      amount,
+      dueDate: dueDate || null,
+      lateFeePerDay,
+      lateFeeMax
+    });
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
       throw new Error(errBody.error || "Save failed");

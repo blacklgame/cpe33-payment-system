@@ -2,6 +2,7 @@ import { collection, getDocs, doc, getDoc } from "https://www.gstatic.com/fireba
 import { signOut } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
 import { db, auth } from "../firebase.js";
 import { ensureSignedInAsNuid, clearActivity } from "../auth-session.js";
+import { computeMonthLedger, formatThaiDate, escapeHtml } from "../dues-ledger.js";
 
 const raw = sessionStorage.getItem("cpe33_user");
 let user = null;
@@ -77,9 +78,19 @@ const optInstallmentLabel = document.getElementById("optInstallmentLabel");
 const optAllLabel = document.getElementById("optAllLabel");
 
 const summaryPayAmount = document.getElementById("summaryPayAmount");
+const summaryLateFeeRow = document.getElementById("summaryLateFeeRow");
+const summaryLateFeeAmount = document.getElementById("summaryLateFeeAmount");
 const summaryRemainingAmount = document.getElementById("summaryRemainingAmount");
 const summaryRemainingRow = document.getElementById("summaryRemainingRow");
 
+const debtSummaryCard = document.getElementById("debtSummaryCard");
+const debtSummaryTitle = document.getElementById("debtSummaryTitle");
+const debtSummarySub = document.getElementById("debtSummarySub");
+const debtSummaryAmount = document.getElementById("debtSummaryAmount");
+const payAllQuickBtn = document.getElementById("payAllQuickBtn");
+const rejectedAlertBanner = document.getElementById("rejectedAlertBanner");
+
+const slipDropZone = document.getElementById("slipDropZone");
 const fileInput = document.getElementById("fileInput");
 const fileNameLabel = document.getElementById("fileName");
 const previewWrap = document.getElementById("previewWrap");
@@ -98,7 +109,8 @@ const MONTH_PILL_META = {
   paid: { label: "จ่ายแล้ว", cls: "pill-paid" },
   pending: { label: "รอตรวจสอบ", cls: "pill-pending" },
   unpaid: { label: "ยังไม่จ่าย", cls: "pill-unpaid" },
-  partial: { label: "ผ่อนจ่าย", cls: "pill-partial" }
+  partial: { label: "ผ่อนจ่าย", cls: "pill-partial" },
+  rejected: { label: "ถูกปฏิเสธ", cls: "pill-rejected" }
 };
 
 function disableUploadUi(message) {
@@ -117,13 +129,89 @@ function disableUploadUi(message) {
 }
 
 function getLedgerInfo(m, statusRecord) {
-  const targetAmount = statusRecord?.targetAmount || statusRecord?.amount || m.amount || 0;
-  const paidAmount = statusRecord?.paidAmount || (statusRecord?.paid ? targetAmount : 0);
-  const remainingBalance = Math.max(0, targetAmount - paidAmount);
-  const paid = !!(statusRecord?.paid || (targetAmount > 0 && paidAmount >= targetAmount));
-  const reviewStatus = statusRecord?.reviewStatus || null;
+  return computeMonthLedger(m, statusRecord);
+}
 
-  return { targetAmount, paidAmount, remainingBalance, paid, reviewStatus };
+function renderDebtAndAlerts(months, statusByMonth) {
+  if (debtSummaryCard) {
+    if (months.length === 0 || terminated) {
+      debtSummaryCard.style.display = "none";
+    } else {
+      let totalRemaining = 0;
+      let totalLateFee = 0;
+      let unpaidMonthsCount = 0;
+      let pendingMonthsCount = 0;
+
+      months.forEach((m) => {
+        const ledger = getLedgerInfo(m, statusByMonth[m.id]);
+        if (!ledger.paid) {
+          if (ledger.reviewStatus === "pending") {
+            pendingMonthsCount += 1;
+          } else if (ledger.remainingBalance > 0) {
+            unpaidMonthsCount += 1;
+            totalRemaining += ledger.remainingBalance;
+            totalLateFee += ledger.lateFee;
+          }
+        }
+      });
+
+      debtSummaryCard.style.display = "flex";
+      debtSummaryCard.classList.remove("debt-clear", "debt-due");
+
+      if (totalRemaining === 0 && pendingMonthsCount === 0) {
+        debtSummaryCard.classList.add("debt-clear");
+        debtSummaryTitle.textContent = "ชำระครบทุกเดือนแล้ว ✓";
+        debtSummarySub.textContent = `ครบทั้ง ${months.length} เดือน ไม่มียอดค้างชำระ`;
+        debtSummaryAmount.textContent = "0.00 บาท";
+        if (payAllQuickBtn) payAllQuickBtn.style.display = "none";
+      } else if (totalRemaining === 0 && pendingMonthsCount > 0) {
+        debtSummaryTitle.textContent = "รอตรวจสอบสลิป";
+        debtSummarySub.textContent = `มีสลิปรอผู้ดูแลระบบตรวจสอบ ${pendingMonthsCount} เดือน`;
+        debtSummaryAmount.textContent = "รออนุมัติ";
+        if (payAllQuickBtn) payAllQuickBtn.style.display = "none";
+      } else {
+        debtSummaryCard.classList.add("debt-due");
+        debtSummaryTitle.textContent = `ค้างชำระทั้งหมด ${unpaidMonthsCount} เดือน`;
+        debtSummarySub.textContent = totalLateFee > 0
+          ? `รวมค่าปรับล่าช้า ${totalLateFee.toLocaleString("th-TH")} บาท`
+          : "กรุณาโอนและแนบสลิปด้านล่าง";
+        debtSummaryAmount.textContent = `${totalRemaining.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท`;
+        if (payAllQuickBtn) payAllQuickBtn.style.display = unpaidMonthsCount > 1 ? "inline-flex" : "none";
+      }
+    }
+  }
+
+  if (rejectedAlertBanner) {
+    const rejectedList = months
+      .map((m) => ({ m, rec: statusByMonth[m.id], ledger: getLedgerInfo(m, statusByMonth[m.id]) }))
+      .filter(({ rec, ledger }) => !ledger.paid && rec && rec.reviewStatus === "rejected");
+
+    if (rejectedList.length === 0) {
+      rejectedAlertBanner.style.display = "none";
+      rejectedAlertBanner.innerHTML = "";
+    } else {
+      rejectedAlertBanner.style.display = "flex";
+      rejectedAlertBanner.innerHTML = `
+        <div class="rejected-alert-title">⚠️ สลิปถูกปฏิเสธ (${rejectedList.length} เดือน) — กรุณาตรวจสอบและอัปโหลดใหม่</div>
+        ${rejectedList.map(({ m, rec }) => `
+          <div class="rejected-alert-item">
+            • <strong>${escapeHtml(m.label || m.id)}</strong>${rec.rejectReason ? `: ${escapeHtml(rec.rejectReason)}` : " (ถูกปฏิเสธโดยผู้ดูแลระบบ)"}
+          </div>
+        `).join("")}
+      `;
+    }
+  }
+}
+
+if (payAllQuickBtn) {
+  payAllQuickBtn.addEventListener("click", () => {
+    if (optAll && !terminated) {
+      optAll.checked = true;
+      updatePaymentOptionUi();
+      const uploadCard = document.querySelector(".upload-card");
+      if (uploadCard) uploadCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
 }
 
 async function loadMonthsAndStatus() {
@@ -151,6 +239,7 @@ async function loadMonthsAndStatus() {
       loadedStatusByMonth[d.id] = d.data();
     });
 
+    renderDebtAndAlerts(loadedMonths, loadedStatusByMonth);
     renderMonthsList(loadedMonths, loadedStatusByMonth);
     populateMonthPicker(loadedMonths, loadedStatusByMonth);
 
@@ -228,7 +317,8 @@ function renderMonthsList(months, statusByMonth) {
   });
 
   filteredMonths.forEach((m) => {
-    const ledger = getLedgerInfo(m, statusByMonth[m.id]);
+    const rec = statusByMonth[m.id];
+    const ledger = getLedgerInfo(m, rec);
 
     let labelText = MONTH_PILL_META.unpaid.label;
     let pillClass = MONTH_PILL_META.unpaid.cls;
@@ -240,16 +330,32 @@ function renderMonthsList(months, statusByMonth) {
       labelText = MONTH_PILL_META.pending.label;
       pillClass = MONTH_PILL_META.pending.cls;
     } else if (ledger.paidAmount > 0) {
-      labelText = `ผ่อนชำระแล้ว ${ledger.paidAmount.toLocaleString("th-TH")}/${ledger.targetAmount.toLocaleString("th-TH")} บาท`;
+      labelText = `ผ่อนชำระแล้ว ${ledger.paidAmount.toLocaleString("th-TH")}/${ledger.totalDue.toLocaleString("th-TH")} บาท`;
       pillClass = MONTH_PILL_META.partial.cls;
+    } else if (ledger.reviewStatus === "rejected") {
+      labelText = MONTH_PILL_META.rejected.label;
+      pillClass = MONTH_PILL_META.rejected.cls;
     }
 
     const row = document.createElement("div");
     row.className = "month-row";
 
+    const dueLabel = ledger.dueDate && !ledger.paid ? ` · ครบกำหนด ${escapeHtml(formatThaiDate(ledger.dueDate))}` : "";
+    const lateBadge = ledger.lateFee > 0
+      ? `<span class="late-fee-badge">+ค่าปรับ ${ledger.lateFee.toLocaleString("th-TH")}฿${ledger.daysLate ? ` (${ledger.daysLate} วัน)` : ""}</span>`
+      : "";
+
+    let extraNoteHtml = "";
+    if (ledger.paid && rec?.approvedAt) {
+      extraNoteHtml = `<div class="month-row-meta-note is-approved">อนุมัติเมื่อ ${escapeHtml(formatThaiDate(rec.approvedAt))}</div>`;
+    } else if (!ledger.paid && ledger.reviewStatus === "rejected" && rec?.rejectReason) {
+      extraNoteHtml = `<div class="month-row-meta-note is-rejected">เหตุผลที่ปฏิเสธ: ${escapeHtml(rec.rejectReason)}</div>`;
+    }
+
     const left = document.createElement("div");
-    left.innerHTML = `<div class="month-row-label">${m.label || m.id}</div>` +
-      `<div class="month-row-amount">เป้าหมาย: ${ledger.targetAmount.toLocaleString("th-TH")} บาท (คงเหลือ: ${ledger.remainingBalance.toLocaleString("th-TH")} บาท)</div>`;
+    left.innerHTML = `<div class="month-row-label">${escapeHtml(m.label || m.id)}${lateBadge}</div>` +
+      `<div class="month-row-amount">ต้องชำระ: ${ledger.totalDue.toLocaleString("th-TH")} บาท (คงเหลือ: ${ledger.remainingBalance.toLocaleString("th-TH")} บาท)${dueLabel}</div>` +
+      extraNoteHtml;
     row.appendChild(left);
 
     const pill = document.createElement("span");
@@ -286,7 +392,8 @@ function populateMonthPicker(months, statusByMonth) {
   payableMonthsList.forEach((m) => {
     const opt = document.createElement("option");
     opt.value = m.id;
-    opt.textContent = `${m.label || m.id} (ค้างชำระ ${m.remainingBalance.toLocaleString("th-TH")} บาท)`;
+    const lateText = m.lateFee > 0 ? ` รวมปรับ +${m.lateFee}` : "";
+    opt.textContent = `${m.label || m.id} (ค้างชำระ ${m.remainingBalance.toLocaleString("th-TH")} บาท${lateText})`;
     monthSelect.appendChild(opt);
   });
 
@@ -332,10 +439,12 @@ function updatePaymentSummary() {
   const mode = getSelectedPaymentMode();
   let payAmount = 0;
   let remainingAmount = 0;
+  let relevantLateFee = 0;
 
   if (payableMonthsList.length === 0) {
     summaryPayAmount.textContent = "0.00 บาท";
     summaryRemainingAmount.textContent = "0.00 บาท";
+    if (summaryLateFeeRow) summaryLateFeeRow.style.display = "none";
     return;
   }
 
@@ -344,18 +453,30 @@ function updatePaymentSummary() {
 
   if (mode === "full") {
     payAmount = currentMonth ? currentMonth.remainingBalance : 0;
+    relevantLateFee = currentMonth ? currentMonth.lateFee : 0;
     remainingAmount = 0;
     summaryRemainingRow.style.display = "flex";
   } else if (mode === "installment") {
     const targetRem = currentMonth ? currentMonth.remainingBalance : 0;
+    relevantLateFee = currentMonth ? currentMonth.lateFee : 0;
     const inputVal = parseFloat(installmentAmountInput.value) || 0;
     payAmount = Math.max(0, Math.min(inputVal, targetRem));
     remainingAmount = Math.max(0, targetRem - payAmount);
     summaryRemainingRow.style.display = "flex";
   } else if (mode === "all") {
     payAmount = payableMonthsList.reduce((sum, m) => sum + m.remainingBalance, 0);
+    relevantLateFee = payableMonthsList.reduce((sum, m) => sum + (m.lateFee || 0), 0);
     remainingAmount = 0;
     summaryRemainingRow.style.display = "flex";
+  }
+
+  if (summaryLateFeeRow && summaryLateFeeAmount) {
+    if (relevantLateFee > 0) {
+      summaryLateFeeRow.style.display = "flex";
+      summaryLateFeeAmount.textContent = `+${relevantLateFee.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท`;
+    } else {
+      summaryLateFeeRow.style.display = "none";
+    }
   }
 
   summaryPayAmount.textContent = `${payAmount.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท`;
@@ -378,11 +499,9 @@ if (user) {
   })();
 }
 
-fileInput.addEventListener("change", () => {
+function handleSelectedFile(file) {
   statusText.textContent = "";
   statusText.className = "status-text";
-
-  const file = fileInput.files[0];
 
   if (!file) {
     selectedFile = null;
@@ -414,15 +533,115 @@ fileInput.addEventListener("change", () => {
   }
 
   selectedFile = file;
-  fileNameLabel.textContent = file.name;
-  sendBtn.disabled = false;
+  const sizeKb = Math.round(file.size / 1024);
+  fileNameLabel.textContent = `${file.name || "slip.png"} (${sizeKb.toLocaleString("th-TH")} KB)`;
+  sendBtn.disabled = terminated || payableMonthsList.length === 0;
 
+  // Use FileReader data: URL (strict CSP img-src allows data:, not blob:)
   const reader = new FileReader();
   reader.onload = (e) => {
     previewImg.src = e.target.result;
     previewWrap.classList.add("show");
   };
   reader.readAsDataURL(file);
+}
+
+async function compressSlipImage(file) {
+  const TARGET_BYTES = 350 * 1024;
+  if (!file || file.size <= TARGET_BYTES) return file;
+
+  let drawable = null;
+  let width = 0;
+  let height = 0;
+
+  try {
+    if (typeof createImageBitmap === "function") {
+      const bitmap = await createImageBitmap(file);
+      drawable = bitmap;
+      width = bitmap.width;
+      height = bitmap.height;
+    } else {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(e.target.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const img = await new Promise((resolve, reject) => {
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.onerror = reject;
+        i.src = dataUrl;
+      });
+      drawable = img;
+      width = img.naturalWidth || img.width;
+      height = img.naturalHeight || img.height;
+    }
+
+    const MAX_DIM = 1600;
+    const scale = Math.min(1, MAX_DIM / Math.max(width || 1, height || 1));
+    const targetW = Math.max(1, Math.round(width * scale));
+    const targetH = Math.max(1, Math.round(height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(drawable, 0, 0, targetW, targetH);
+
+    if (typeof drawable.close === "function") {
+      drawable.close();
+    }
+
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (!blob || blob.size >= file.size) return file;
+
+    const baseName = (file.name || "slip").replace(/\.[^.]+$/, "");
+    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+  } catch (err) {
+    console.warn("Image compression skipped:", err);
+    return file;
+  }
+}
+
+fileInput.addEventListener("change", () => {
+  handleSelectedFile(fileInput.files[0]);
+});
+
+if (slipDropZone) {
+  slipDropZone.addEventListener("dragover", (e) => {
+    if (terminated || payableMonthsList.length === 0) return;
+    e.preventDefault();
+    slipDropZone.classList.add("dragover");
+  });
+
+  slipDropZone.addEventListener("dragleave", () => {
+    slipDropZone.classList.remove("dragover");
+  });
+
+  slipDropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    slipDropZone.classList.remove("dragover");
+    if (terminated || payableMonthsList.length === 0) return;
+    const file = e.dataTransfer?.files?.[0];
+    if (file) handleSelectedFile(file);
+  });
+}
+
+window.addEventListener("paste", (e) => {
+  if (terminated || payableMonthsList.length === 0) return;
+  const items = e.clipboardData?.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type && item.type.startsWith("image/")) {
+      const blob = item.getAsFile();
+      if (blob) {
+        const pastedFile = new File([blob], `pasted-slip-${Date.now()}.png`, { type: blob.type });
+        handleSelectedFile(pastedFile);
+        break;
+      }
+    }
+  }
 });
 
 sendBtn.addEventListener("click", async () => {
@@ -480,6 +699,10 @@ sendBtn.addEventListener("click", async () => {
   statusText.className = "status-text";
 
   try {
+    sendBtn.textContent = "กำลังเตรียมรูปภาพ...";
+    const fileToUpload = await compressSlipImage(selectedFile);
+
+    sendBtn.textContent = "กำลังส่ง...";
     await ensureSignedInAsNuid(user.id);
     let idToken = await auth.currentUser.getIdToken();
 
@@ -512,7 +735,7 @@ sendBtn.addEventListener("click", async () => {
     const { timestamp, signature, publicId, apiKey, cloudName } = await signRes.json();
 
     const formData = new FormData();
-    formData.append("file", selectedFile);
+    formData.append("file", fileToUpload);
     formData.append("api_key", apiKey);
     formData.append("timestamp", timestamp);
     formData.append("signature", signature);
@@ -543,7 +766,7 @@ sendBtn.addEventListener("click", async () => {
         monthId: targetMonthId,
         paymentMode: mode,
         amountPaid,
-        fileName: selectedFile.name,
+        fileName: fileToUpload.name,
         slipUrl,
         slipPublicId: result.public_id
       })
@@ -562,7 +785,7 @@ sendBtn.addEventListener("click", async () => {
           monthId: targetMonthId,
           paymentMode: mode,
           amountPaid,
-          fileName: selectedFile.name,
+          fileName: fileToUpload.name,
           slipUrl,
           slipPublicId: result.public_id
         })

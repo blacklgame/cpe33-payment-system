@@ -109,7 +109,15 @@ module.exports = async function handler(request, response) {
         paidAmount: typeof data.paidAmount === "number" ? data.paidAmount : (data.paid ? (data.targetAmount || data.amount || 0) : 0),
         remainingBalance: typeof data.remainingBalance === "number" ? data.remainingBalance : null,
         amountPaid: typeof data.amountPaid === "number" ? data.amountPaid : null,
-        paymentMode: data.paymentMode || null
+        paymentMode: data.paymentMode || null,
+        approvedAt: data.approvedAt && typeof data.approvedAt.toDate === "function" ? data.approvedAt.toDate().toISOString() : null,
+        submittedAt: data.submittedAt && typeof data.submittedAt.toDate === "function" ? data.submittedAt.toDate().toISOString() : null,
+        rejectedAt: data.rejectedAt && typeof data.rejectedAt.toDate === "function" ? data.rejectedAt.toDate().toISOString() : null,
+        rejectReason: typeof data.rejectReason === "string" && data.rejectReason ? data.rejectReason : null,
+        lateFee: typeof data.lateFee === "number" ? data.lateFee : null,
+        daysLate: typeof data.daysLate === "number" ? data.daysLate : null,
+        lateFeeAtSubmission: typeof data.lateFeeAtSubmission === "number" ? data.lateFeeAtSubmission : null,
+        daysLateAtSubmission: typeof data.daysLateAtSubmission === "number" ? data.daysLateAtSubmission : null
       };
     });
 

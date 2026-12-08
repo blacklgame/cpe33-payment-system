@@ -1,7 +1,7 @@
 const admin = require("firebase-admin");
 const { rateLimit, clientIp } = require("./_lib/rate-limit");
 const { isValidNuid } = require("./_lib/validate");
-const { isValidMonthId } = require("./_lib/months");
+const { isValidMonthId, computeMonthLedger } = require("./_lib/months");
 
 /* ------------------------------------------------------------
    Records a submitted payment slip after it's already been
@@ -141,6 +141,12 @@ module.exports = async function handler(request, response) {
       return;
     }
 
+    const ledger = computeMonthLedger(
+      monthSnap.data(),
+      monthlySnap.exists ? monthlySnap.data() : null,
+      Date.now()
+    );
+
     const validPaymentMode = ["full", "installment", "all"].includes(paymentMode) ? paymentMode : "full";
     let parsedAmountPaid = Number(amountPaid);
     if (!Number.isFinite(parsedAmountPaid) || parsedAmountPaid <= 0) {
@@ -158,13 +164,16 @@ module.exports = async function handler(request, response) {
         amountPaid: parsedAmountPaid,
         amount: monthSnap.data().amount,
         targetAmount: monthSnap.data().amount,
+        lateFeeAtSubmission: ledger.lateFee,
+        daysLateAtSubmission: ledger.daysLate,
         submittedAt: admin.firestore.FieldValue.serverTimestamp(),
         verifiedAmount: admin.firestore.FieldValue.delete(),
         allocations: admin.firestore.FieldValue.delete(),
         approvedBy: admin.firestore.FieldValue.delete(),
         approvedAt: admin.firestore.FieldValue.delete(),
         rejectedBy: admin.firestore.FieldValue.delete(),
-        rejectedAt: admin.firestore.FieldValue.delete()
+        rejectedAt: admin.firestore.FieldValue.delete(),
+        rejectReason: admin.firestore.FieldValue.delete()
       },
       { merge: true }
     );

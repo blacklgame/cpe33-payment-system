@@ -61,6 +61,8 @@
       <a href="#" target="_blank" rel="noopener" class="slip-link" id="slipLink">ดูสลิปที่อัปโหลด</a>
     </div>
 
+    <div class="rejected-alert-banner" id="rejectedAlertBanner" style="display:none;" role="alert"></div>
+
     <!-- Quick-glance detail tiles, admin-dashboard-style. -->
     <div class="detail-grid" id="detailGrid">
       <div class="detail-tile">
@@ -70,6 +72,10 @@
       <div class="detail-tile">
         <div class="detail-label">สถานะการชำระเงิน</div>
         <div class="detail-value" id="detailPaid">-</div>
+      </div>
+      <div class="detail-tile">
+        <div class="detail-label">ยอดค้างชำระรวม</div>
+        <div class="detail-value" id="detailRemaining">-</div>
       </div>
       <div class="detail-tile">
         <div class="detail-label">สถานะนิสิต</div>

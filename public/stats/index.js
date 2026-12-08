@@ -6,6 +6,7 @@ import { doc, getDoc, collection, getDocs } from "https://www.gstatic.com/fireba
 import { signOut } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
 import { db, auth } from "../firebase.js";
 import { ensureSignedInAsNuid, clearActivity } from "../auth-session.js";
+import { computeMonthLedger, formatThaiDate, escapeHtml } from "../dues-ledger.js";
 
 const STATUS_META = {
   normal: {
@@ -44,7 +45,8 @@ const MONTH_PILL_META = {
   paid: { label: "จ่ายแล้ว", pillClass: "status-normal" },
   pending: { label: "รอตรวจสอบ", pillClass: "status-pending" },
   partial: { label: "ผ่อนจ่าย", pillClass: "status-partial" },
-  unpaid: { label: "ยังไม่จ่าย", pillClass: "status-unpaid" }
+  unpaid: { label: "ยังไม่จ่าย", pillClass: "status-unpaid" },
+  rejected: { label: "ถูกปฏิเสธ", pillClass: "status-rejected" }
 };
 
 const raw = sessionStorage.getItem("cpe33_user");
@@ -86,18 +88,14 @@ if (!raw) {
   const statusNote = document.getElementById("statusNote");
   const slipLink = document.getElementById("slipLink");
   const detailPaid = document.getElementById("detailPaid");
+  const detailRemaining = document.getElementById("detailRemaining");
   const detailStudentStatus = document.getElementById("detailStudentStatus");
+  const rejectedAlertBanner = document.getElementById("rejectedAlertBanner");
   const monthsHint = document.getElementById("monthsHint");
   const monthsList = document.getElementById("monthsList");
 
   function getLedgerInfo(m, record) {
-    const targetAmount = record?.targetAmount || record?.amount || m.amount || 0;
-    const paidAmount = record?.paidAmount || (record?.paid ? targetAmount : 0);
-    const remainingBalance = Math.max(0, targetAmount - paidAmount);
-    const paid = !!(record?.paid || (targetAmount > 0 && paidAmount >= targetAmount));
-    const reviewStatus = record?.reviewStatus || null;
-
-    return { targetAmount, paidAmount, remainingBalance, paid, reviewStatus };
+    return computeMonthLedger(m, record);
   }
 
   function computeOverallStatus(months, statusByMonth) {
@@ -143,6 +141,46 @@ if (!raw) {
         const paidCount = months.filter((m) => getLedgerInfo(m, statusByMonth[m.id]).paid).length;
         detailPaid.textContent = months.length ? `${paidCount}/${months.length} เดือน` : "-";
         detailStudentStatus.textContent = meta.label;
+
+        if (detailRemaining) {
+          if (override === "termination") {
+            detailRemaining.textContent = "-";
+            detailRemaining.className = "detail-value";
+          } else {
+            let totalRemaining = 0;
+            let totalLateFee = 0;
+            months.forEach((m) => {
+              const l = getLedgerInfo(m, statusByMonth[m.id]);
+              totalRemaining += l.remainingBalance;
+              if (!l.paid) totalLateFee += l.lateFee;
+            });
+            detailRemaining.textContent = totalLateFee > 0
+              ? `฿${totalRemaining.toLocaleString("th-TH")} (+ปรับ ${totalLateFee}฿)`
+              : `฿${totalRemaining.toLocaleString("th-TH")}`;
+            detailRemaining.className = `detail-value ${totalRemaining > 0 ? "is-due" : "is-clear"}`;
+          }
+        }
+
+        if (rejectedAlertBanner) {
+          const rejectedList = months
+            .map((m) => ({ m, rec: statusByMonth[m.id], ledger: getLedgerInfo(m, statusByMonth[m.id]) }))
+            .filter(({ rec, ledger }) => !ledger.paid && rec && rec.reviewStatus === "rejected");
+
+          if (rejectedList.length === 0) {
+            rejectedAlertBanner.style.display = "none";
+            rejectedAlertBanner.innerHTML = "";
+          } else {
+            rejectedAlertBanner.style.display = "flex";
+            rejectedAlertBanner.innerHTML = `
+              <div class="rejected-alert-title">⚠️ สลิปถูกปฏิเสธ (${rejectedList.length} เดือน) — กรุณาอัปโหลดใหม่ที่หน้าหลัก</div>
+              ${rejectedList.map(({ m, rec }) => `
+                <div class="rejected-alert-item">
+                  • <strong>${escapeHtml(m.label || m.id)}</strong>${rec.rejectReason ? `: ${escapeHtml(rec.rejectReason)}` : " (ถูกปฏิเสธโดยผู้ดูแลระบบ)"}
+                </div>
+              `).join("")}
+            `;
+          }
+        }
 
         const mostRecentWithSlip = months.find((m) => statusByMonth[m.id] && statusByMonth[m.id].slipUrl);
         const topSlipUrl = mostRecentWithSlip ? statusByMonth[mostRecentWithSlip.id].slipUrl : null;
@@ -347,7 +385,6 @@ if (!raw) {
       allBtn.textContent = "ทั้งหมด";
       allBtn.addEventListener("click", () => {
         selectedStatsYear = "all";
-        renderBatchProgress(months);
         renderMonthsList(months, statusByMonth);
       });
       tabsBar.appendChild(allBtn);
@@ -360,7 +397,6 @@ if (!raw) {
       yrBtn.textContent = `ปี ${yr}`;
       yrBtn.addEventListener("click", () => {
         selectedStatsYear = yr;
-        renderBatchProgress(months);
         renderMonthsList(months, statusByMonth);
       });
       tabsBar.appendChild(yrBtn);
@@ -378,29 +414,45 @@ if (!raw) {
 
       let pillLabel = MONTH_PILL_META.unpaid.label;
       let pillClass = MONTH_PILL_META.unpaid.pillClass;
-      let amountSubtext = `${ledger.targetAmount.toLocaleString("th-TH")} บาท`;
+      let amountSubtext = `${ledger.totalDue.toLocaleString("th-TH")} บาท`;
 
       if (ledger.paid) {
         pillLabel = MONTH_PILL_META.paid.label;
         pillClass = MONTH_PILL_META.paid.pillClass;
-        amountSubtext = `ชำระแล้ว ${ledger.targetAmount.toLocaleString("th-TH")} บาท`;
+        amountSubtext = `ชำระแล้ว ${ledger.totalDue.toLocaleString("th-TH")} บาท`;
       } else if (ledger.reviewStatus === "pending") {
         pillLabel = MONTH_PILL_META.pending.label;
         pillClass = MONTH_PILL_META.pending.pillClass;
-        amountSubtext = `รอตรวจสอบสลิป (${ledger.targetAmount.toLocaleString("th-TH")} บาท)`;
+        amountSubtext = `รอตรวจสอบสลิป (${ledger.totalDue.toLocaleString("th-TH")} บาท)`;
       } else if (ledger.paidAmount > 0) {
-        pillLabel = `ผ่อนจ่าย (${ledger.paidAmount.toLocaleString("th-TH")}/${ledger.targetAmount.toLocaleString("th-TH")} บาท)`;
+        pillLabel = `ผ่อนจ่าย (${ledger.paidAmount.toLocaleString("th-TH")}/${ledger.totalDue.toLocaleString("th-TH")} บาท)`;
         pillClass = MONTH_PILL_META.partial.pillClass;
-        amountSubtext = `ชำระแล้ว ${ledger.paidAmount.toLocaleString("th-TH")}/${ledger.targetAmount.toLocaleString("th-TH")} บาท (คงเหลือ ${ledger.remainingBalance.toLocaleString("th-TH")} บาท)`;
+        amountSubtext = `ชำระแล้ว ${ledger.paidAmount.toLocaleString("th-TH")}/${ledger.totalDue.toLocaleString("th-TH")} บาท (คงเหลือ ${ledger.remainingBalance.toLocaleString("th-TH")} บาท)`;
+      } else if (ledger.reviewStatus === "rejected") {
+        pillLabel = MONTH_PILL_META.rejected.label;
+        pillClass = MONTH_PILL_META.rejected.pillClass;
       }
 
       const row = document.createElement("div");
       row.className = "month-row";
 
+      const dueLabel = ledger.dueDate && !ledger.paid ? ` · ครบกำหนด ${escapeHtml(formatThaiDate(ledger.dueDate))}` : "";
+      const lateBadge = ledger.lateFee > 0
+        ? `<span class="late-fee-badge">+ค่าปรับ ${ledger.lateFee.toLocaleString("th-TH")}฿${ledger.daysLate ? ` (${ledger.daysLate} วัน)` : ""}</span>`
+        : "";
+
+      let extraNoteHtml = "";
+      if (ledger.paid && record?.approvedAt) {
+        extraNoteHtml = `<div class="month-row-meta-note is-approved">อนุมัติเมื่อ ${escapeHtml(formatThaiDate(record.approvedAt))}</div>`;
+      } else if (!ledger.paid && ledger.reviewStatus === "rejected" && record?.rejectReason) {
+        extraNoteHtml = `<div class="month-row-meta-note is-rejected">เหตุผลที่ปฏิเสธ: ${escapeHtml(record.rejectReason)}</div>`;
+      }
+
       const left = document.createElement("div");
       left.className = "month-row-left";
-      left.innerHTML = `<div class="month-row-label">${m.label || m.id}</div>` +
-        `<div class="month-row-amount">${amountSubtext}</div>`;
+      left.innerHTML = `<div class="month-row-label">${escapeHtml(m.label || m.id)}${lateBadge}</div>` +
+        `<div class="month-row-amount">${amountSubtext}${dueLabel}</div>` +
+        extraNoteHtml;
       row.appendChild(left);
 
       const right = document.createElement("div");

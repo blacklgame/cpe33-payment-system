@@ -1654,3 +1654,292 @@ mark.search-hl {
   color: var(--ok);
 }
 
+/* ---------------------------------------------------------------
+   Clickable student name + Late-fee inline tag
+--------------------------------------------------------------- */
+.student-name-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+  display: block;
+  max-width: 280px;
+}
+
+.student-name-btn:hover .user-name {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.late-fee-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.fr-late-val {
+  color: var(--danger);
+}
+
+/* ---------------------------------------------------------------
+   Native Top-Layer <dialog> (Reject Reason + Student Drawer)
+--------------------------------------------------------------- */
+dialog.native-dialog {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.7);
+  padding: 24px;
+}
+
+dialog.native-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.native-dialog::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.reject-dialog[open] {
+  margin: auto;
+  width: min(460px, calc(100vw - 32px));
+  max-height: 90dvh;
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dialog-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  margin: 0;
+  text-align: left;
+}
+
+.dialog-sub {
+  font-size: 0.88rem;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+
+.reject-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.reject-chip {
+  background: var(--surface-2);
+  color: var(--text-dim);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.14s var(--ease);
+}
+
+.reject-chip:hover {
+  border-color: var(--danger);
+  color: var(--text);
+}
+
+.reject-chip.active {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.btn-dialog-cancel {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 9px 16px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.btn-dialog-cancel:hover {
+  background: var(--surface-hover);
+}
+
+.btn-dialog-danger {
+  background: #dc2626;
+  color: #ffffff;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 9px 18px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.btn-dialog-danger:hover {
+  background: #b91c1c;
+}
+
+/* Student Detail Drawer */
+dialog.student-drawer[open] {
+  margin: 0 0 0 auto;
+  width: min(500px, 100vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  border-right: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
+}
+
+.sd-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sd-header-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sd-subtitle {
+  font-size: 0.84rem;
+  color: var(--text-dim);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sd-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.sd-stat-tile {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sd-stat-label {
+  font-size: 0.74rem;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.sd-stat-val {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.sd-stat-val.is-paid { color: var(--ok); }
+.sd-stat-val.is-unpaid { color: var(--danger); }
+
+.sd-months-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.sd-month-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sd-month-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sd-month-name {
+  font-weight: 700;
+  font-size: 0.94rem;
+}
+
+.sd-month-meta {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.sd-reject-note {
+  font-size: 0.8rem;
+  color: var(--danger);
+  background: var(--danger-soft);
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+}
+
+.sd-month-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+@media (max-width: 600px) {
+  dialog.student-drawer[open] {
+    border-radius: 0;
+    border: none;
+  }
+}
+

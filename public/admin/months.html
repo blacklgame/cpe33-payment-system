@@ -62,6 +62,21 @@
           <input type="number" id="amountInput" class="input-field month-select" min="1" max="1000000" step="1" required>
         </label>
       </div>
+      <div class="month-form-row">
+        <label>
+          <span>วันครบกำหนดชำระ</span>
+          <input type="date" id="dueDateInput" class="input-field month-select">
+        </label>
+        <label>
+          <span>ค่าปรับ/วัน (บาท)</span>
+          <input type="number" id="lateFeePerDayInput" class="input-field month-select" min="0" max="1000" step="1" value="1">
+        </label>
+        <label>
+          <span>ค่าปรับสูงสุด (บาท)</span>
+          <input type="number" id="lateFeeMaxInput" class="input-field month-select" min="0" max="10000" step="1" value="5">
+        </label>
+      </div>
+      <p class="month-form-hint">ค่าเริ่มต้น: วันสิ้นเดือน · ปรับ 1 บาท/วัน สูงสุด 5 บาท (ตั้งเป็น 0 หากไม่คิดค่าปรับ)</p>
       <button type="submit" class="btn-primary" id="monthSubmitBtn">บันทึกเดือนนี้</button>
       <p class="status-text" id="monthFormStatus"></p>
     </form>

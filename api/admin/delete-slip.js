@@ -3,7 +3,7 @@ const cloudinary = require("cloudinary").v2;
 const { checkIsAdmin } = require("../_lib/admins");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
 const { isValidNuid } = require("../_lib/validate");
-const { isValidMonthId, updateMonthsPaidCounts } = require("../_lib/months");
+const { isValidMonthId, computeMonthLedger, updateMonthsPaidCounts } = require("../_lib/months");
 const { writeAuditLog } = require("../_lib/audit");
 
 /* ------------------------------------------------------------
@@ -58,7 +58,10 @@ module.exports = async function handler(request, response) {
       return;
     }
 
-    const { nuid, monthId, slipPublicId, confirm } = request.body || {};
+    const { nuid, monthId, slipPublicId, confirm, rejectReason } = request.body || {};
+    const cleanRejectReason = typeof rejectReason === "string"
+      ? rejectReason.replace(/[<>"'&]/g, "").trim().slice(0, 200)
+      : "";
     if (confirm !== true) {
       response.status(400).json({ error: "Missing confirmation: set confirm=true to proceed with this destructive action" });
       return;
@@ -145,6 +148,7 @@ module.exports = async function handler(request, response) {
           reviewStatus: "rejected",
           rejectedBy: email,
           rejectedAt: admin.firestore.FieldValue.serverTimestamp(),
+          rejectReason: cleanRejectReason || admin.firestore.FieldValue.delete(),
           slipUrl: admin.firestore.FieldValue.delete(),
           slipPublicId: admin.firestore.FieldValue.delete(),
           fileName: admin.firestore.FieldValue.delete(),
@@ -153,7 +157,9 @@ module.exports = async function handler(request, response) {
           paymentMode: admin.firestore.FieldValue.delete(),
           approvedBy: admin.firestore.FieldValue.delete(),
           approvedAt: admin.firestore.FieldValue.delete(),
-          allocations: admin.firestore.FieldValue.delete()
+          allocations: admin.firestore.FieldValue.delete(),
+          lateFeeAtSubmission: admin.firestore.FieldValue.delete(),
+          daysLateAtSubmission: admin.firestore.FieldValue.delete()
         };
 
         let targetAlreadyWritten = false;
@@ -168,8 +174,14 @@ module.exports = async function handler(request, response) {
             const mTarget = mSnap.targetAmount || mSnap.amount || mDef.amount || 0;
             const mPaid = mSnap.paidAmount || (mSnap.paid ? mTarget : 0);
             const newPaidAmount = Math.max(0, mPaid - (Number(allocatedAmount) || 0));
-            const newRemaining = Math.max(0, mTarget - newPaidAmount);
-            const isPaid = newPaidAmount >= mTarget && mTarget > 0;
+            const updatedLedger = computeMonthLedger(mDef, {
+              ...mSnap,
+              paid: false,
+              reviewStatus: "rejected",
+              paidAmount: newPaidAmount
+            });
+            const isPaid = updatedLedger.paid;
+            const newRemaining = updatedLedger.remainingBalance;
 
             const updatePayload = {
               targetAmount: mTarget,
@@ -177,6 +189,10 @@ module.exports = async function handler(request, response) {
               remainingBalance: newRemaining,
               paid: isPaid
             };
+            if (!isPaid) {
+              updatePayload.lateFee = admin.firestore.FieldValue.delete();
+              updatePayload.daysLate = admin.firestore.FieldValue.delete();
+            }
 
             if (mRef.path === targetDocRef.path) {
               Object.assign(updatePayload, clearSlipFields);
@@ -200,8 +216,14 @@ module.exports = async function handler(request, response) {
             if (mPaid > 0 && amountToDeduct > 0) {
               const deduction = Math.min(amountToDeduct, mPaid);
               const newPaidAmount = Math.max(0, mPaid - deduction);
-              const newRemaining = Math.max(0, mTarget - newPaidAmount);
-              const isPaid = newPaidAmount >= mTarget && mTarget > 0;
+              const updatedLedger = computeMonthLedger(mDef, {
+                ...mSnap,
+                paid: false,
+                reviewStatus: "rejected",
+                paidAmount: newPaidAmount
+              });
+              const isPaid = updatedLedger.paid;
+              const newRemaining = updatedLedger.remainingBalance;
 
               amountToDeduct -= deduction;
 
@@ -212,6 +234,10 @@ module.exports = async function handler(request, response) {
                 remainingBalance: newRemaining,
                 paid: isPaid
               };
+              if (!isPaid) {
+                updatePayload.lateFee = admin.firestore.FieldValue.delete();
+                updatePayload.daysLate = admin.firestore.FieldValue.delete();
+              }
 
               if (mRef.path === targetDocRef.path) {
                 Object.assign(updatePayload, clearSlipFields);
@@ -243,7 +269,12 @@ module.exports = async function handler(request, response) {
       }
     }
 
-    await writeAuditLog(db, "delete_slip", email, { nuid, monthId, publicId: publicIdToDelete || null });
+    await writeAuditLog(db, "delete_slip", email, {
+      nuid,
+      monthId,
+      publicId: publicIdToDelete || null,
+      rejectReason: cleanRejectReason || null
+    });
     await updateMonthsPaidCounts(db);
 
     response.status(200).json({ ok: true });

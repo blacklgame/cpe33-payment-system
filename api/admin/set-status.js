@@ -2,7 +2,7 @@ const admin = require("firebase-admin");
 const { checkIsAdmin } = require("../_lib/admins");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
 const { isValidNuid } = require("../_lib/validate");
-const { isValidMonthId, updateMonthsPaidCounts } = require("../_lib/months");
+const { isValidMonthId, computeMonthLedger, updateMonthsPaidCounts } = require("../_lib/months");
 const { writeAuditLog } = require("../_lib/audit");
 
 const VALID_STATUSES = ["normal", "termination", "unpaid", "partial"];
@@ -106,24 +106,22 @@ module.exports = async function handler(request, response) {
           db.collection("months").doc(monthId).get()
         ]);
 
-        let mTarget = 0;
-        if (userMonthSnap.exists) {
-          const data = userMonthSnap.data();
-          mTarget = data.targetAmount || data.amount || 0;
-        }
-        if (mTarget <= 0 && monthDefSnap.exists) {
-          mTarget = monthDefSnap.data().amount || 0;
-        }
+        const existingData = userMonthSnap.exists ? userMonthSnap.data() : {};
+        const monthDef = monthDefSnap.exists ? monthDefSnap.data() : {};
+        const ledger = computeMonthLedger(monthDef, { ...existingData, paid: false, reviewStatus: null });
 
         await userMonthRef.set(
           {
-            targetAmount: mTarget,
-            paidAmount: mTarget,
+            targetAmount: ledger.baseAmount,
+            lateFee: ledger.lateFee,
+            daysLate: ledger.daysLate,
+            paidAmount: ledger.totalDue,
             remainingBalance: 0,
             paid: true,
             reviewStatus: "approved",
             approvedBy: email,
-            approvedAt: admin.firestore.FieldValue.serverTimestamp()
+            approvedAt: admin.firestore.FieldValue.serverTimestamp(),
+            rejectReason: admin.firestore.FieldValue.delete()
           },
           { merge: true }
         );
@@ -139,17 +137,20 @@ module.exports = async function handler(request, response) {
         monthsSnap.docs.forEach((mDoc) => {
           const mId = mDoc.id;
           const uData = userMonthsMap[mId] || {};
-          const mTarget = uData.targetAmount || uData.amount || mDoc.data().amount || 0;
+          const ledger = computeMonthLedger(mDoc.data(), { ...uData, paid: false, reviewStatus: null });
           batch.set(
             paymentRef.collection("months").doc(mId),
             {
-              targetAmount: mTarget,
-              paidAmount: mTarget,
+              targetAmount: ledger.baseAmount,
+              lateFee: ledger.lateFee,
+              daysLate: ledger.daysLate,
+              paidAmount: ledger.totalDue,
               remainingBalance: 0,
               paid: true,
               reviewStatus: "approved",
               approvedBy: email,
-              approvedAt: admin.firestore.FieldValue.serverTimestamp()
+              approvedAt: admin.firestore.FieldValue.serverTimestamp(),
+              rejectReason: admin.firestore.FieldValue.delete()
             },
             { merge: true }
           );
@@ -164,35 +165,37 @@ module.exports = async function handler(request, response) {
     if (status === "partial") {
       if (monthId && monthId !== "ALL") {
         const userMonthRef = paymentRef.collection("months").doc(monthId);
-        const userMonthSnap = await userMonthRef.get();
+        const [userMonthSnap, monthDefSnap] = await Promise.all([
+          userMonthRef.get(),
+          db.collection("months").doc(monthId).get()
+        ]);
 
-        let mTarget = 0;
-        if (userMonthSnap.exists) {
-          const data = userMonthSnap.data();
-          mTarget = data.targetAmount || data.amount || 0;
+        const existingData = userMonthSnap.exists ? userMonthSnap.data() : {};
+        const monthDef = monthDefSnap.exists ? monthDefSnap.data() : {};
+        const ledger = computeMonthLedger(monthDef, { ...existingData, paid: false, reviewStatus: null });
+
+        const isPaid = pAmt >= ledger.totalDue && ledger.totalDue > 0;
+        const newRemaining = Math.max(0, ledger.totalDue - pAmt);
+
+        const partialPayload = {
+          targetAmount: ledger.baseAmount,
+          paidAmount: pAmt,
+          remainingBalance: newRemaining,
+          paid: isPaid,
+          reviewStatus: "approved",
+          approvedBy: email,
+          approvedAt: admin.firestore.FieldValue.serverTimestamp(),
+          rejectReason: admin.firestore.FieldValue.delete()
+        };
+        if (isPaid) {
+          partialPayload.lateFee = ledger.lateFee;
+          partialPayload.daysLate = ledger.daysLate;
+        } else {
+          partialPayload.lateFee = admin.firestore.FieldValue.delete();
+          partialPayload.daysLate = admin.firestore.FieldValue.delete();
         }
-        if (mTarget <= 0) {
-          const monthDefSnap = await db.collection("months").doc(monthId).get();
-          if (monthDefSnap.exists) {
-            mTarget = monthDefSnap.data().amount || 0;
-          }
-        }
 
-        const isPaid = pAmt >= mTarget && mTarget > 0;
-        const newRemaining = Math.max(0, mTarget - pAmt);
-
-        await userMonthRef.set(
-          {
-            targetAmount: mTarget,
-            paidAmount: pAmt,
-            remainingBalance: newRemaining,
-            paid: isPaid,
-            reviewStatus: "approved",
-            approvedBy: email,
-            approvedAt: admin.firestore.FieldValue.serverTimestamp()
-          },
-          { merge: true }
-        );
+        await userMonthRef.set(partialPayload, { merge: true });
 
         if (isPaid) {
           await paymentRef.set({ studentStatus: "normal" }, { merge: true });
@@ -220,29 +223,34 @@ module.exports = async function handler(request, response) {
         for (const mDef of allMonths) {
           const mId = mDef.id;
           const uData = userMonthsMap[mId] || {};
-          const mTarget = uData.targetAmount || uData.amount || mDef.amount || 0;
+          const ledger = computeMonthLedger(mDef, { ...uData, paid: false, reviewStatus: null });
           const mRef = paymentRef.collection("months").doc(mId);
 
-          const allocated = fundsRemaining > 0 ? Math.min(fundsRemaining, mTarget) : 0;
+          const allocated = fundsRemaining > 0 ? Math.min(fundsRemaining, ledger.totalDue) : 0;
           fundsRemaining = Math.max(0, fundsRemaining - allocated);
-          const isPaid = allocated >= mTarget && mTarget > 0;
-          const rem = Math.max(0, mTarget - allocated);
+          const isPaid = allocated >= ledger.totalDue && ledger.totalDue > 0;
+          const rem = Math.max(0, ledger.totalDue - allocated);
 
           const hadExistingBalance = !!(uData.paid || (typeof uData.paidAmount === "number" && uData.paidAmount > 0));
           if (allocated > 0 || hadExistingBalance) {
-            batch.set(
-              mRef,
-              {
-                targetAmount: mTarget,
-                paidAmount: allocated,
-                remainingBalance: rem,
-                paid: isPaid,
-                reviewStatus: allocated > 0 ? "approved" : "rejected",
-                approvedBy: email,
-                approvedAt: admin.firestore.FieldValue.serverTimestamp()
-              },
-              { merge: true }
-            );
+            const payload = {
+              targetAmount: ledger.baseAmount,
+              paidAmount: allocated,
+              remainingBalance: rem,
+              paid: isPaid,
+              reviewStatus: allocated > 0 ? "approved" : "rejected",
+              approvedBy: email,
+              approvedAt: admin.firestore.FieldValue.serverTimestamp(),
+              rejectReason: admin.firestore.FieldValue.delete()
+            };
+            if (isPaid) {
+              payload.lateFee = ledger.lateFee;
+              payload.daysLate = ledger.daysLate;
+            } else {
+              payload.lateFee = admin.firestore.FieldValue.delete();
+              payload.daysLate = admin.firestore.FieldValue.delete();
+            }
+            batch.set(mRef, payload, { merge: true });
             writeCount++;
           }
         }
@@ -256,10 +264,11 @@ module.exports = async function handler(request, response) {
     // If status is set to "unpaid", reset ONLY the selected month (or all months if monthId === "ALL" / omitted)
     if (status === "unpaid") {
       const monthsSubcollRef = paymentRef.collection("months");
-      const resetPayload = (mTarget) => ({
+      const resetPayload = (mTarget, totalDue) => ({
+        targetAmount: mTarget,
         paid: false,
         paidAmount: 0,
-        remainingBalance: mTarget,
+        remainingBalance: totalDue,
         reviewStatus: "rejected",
         slipUrl: admin.firestore.FieldValue.delete(),
         slipPublicId: admin.firestore.FieldValue.delete(),
@@ -270,6 +279,11 @@ module.exports = async function handler(request, response) {
         allocations: admin.firestore.FieldValue.delete(),
         approvedBy: admin.firestore.FieldValue.delete(),
         approvedAt: admin.firestore.FieldValue.delete(),
+        lateFee: admin.firestore.FieldValue.delete(),
+        daysLate: admin.firestore.FieldValue.delete(),
+        lateFeeAtSubmission: admin.firestore.FieldValue.delete(),
+        daysLateAtSubmission: admin.firestore.FieldValue.delete(),
+        rejectReason: admin.firestore.FieldValue.delete(),
         rejectedAt: admin.firestore.FieldValue.serverTimestamp(),
         rejectedBy: email
       });
@@ -281,16 +295,23 @@ module.exports = async function handler(request, response) {
           db.collection("months").doc(monthId).get()
         ]);
         const existingData = userMonthSnap.exists ? userMonthSnap.data() : {};
-        const mTarget = existingData.targetAmount || existingData.amount || (monthDefSnap.exists ? monthDefSnap.data().amount || 0 : 0);
-        await userMonthRef.set(resetPayload(mTarget), { merge: true });
+        const monthDef = monthDefSnap.exists ? monthDefSnap.data() : {};
+        const ledger = computeMonthLedger(monthDef, { ...existingData, paid: false, reviewStatus: null, paidAmount: 0 });
+        await userMonthRef.set(resetPayload(ledger.baseAmount, ledger.totalDue), { merge: true });
       } else {
-        const userMonthsSnap = await monthsSubcollRef.get();
-        const batch = db.batch();
+        const [userMonthsSnap, monthsSnap] = await Promise.all([
+          monthsSubcollRef.get(),
+          db.collection("months").get()
+        ]);
+        const monthDefsById = {};
+        monthsSnap.docs.forEach((d) => { monthDefsById[d.id] = d.data(); });
 
+        const batch = db.batch();
         userMonthsSnap.docs.forEach((d) => {
           const data = d.data();
-          const mTarget = data.targetAmount || data.amount || 0;
-          batch.set(monthsSubcollRef.doc(d.id), resetPayload(mTarget), { merge: true });
+          const mDef = monthDefsById[d.id] || {};
+          const ledger = computeMonthLedger(mDef, { ...data, paid: false, reviewStatus: null, paidAmount: 0 });
+          batch.set(monthsSubcollRef.doc(d.id), resetPayload(ledger.baseAmount, ledger.totalDue), { merge: true });
         });
 
         if (userMonthsSnap.size > 0) {

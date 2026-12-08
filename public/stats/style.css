@@ -176,8 +176,8 @@ main {
 .detail-grid {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
 }
 
 .detail-tile {
@@ -275,7 +275,7 @@ main {
   }
 
   .detail-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 
@@ -405,3 +405,66 @@ main {
 .bp-chip-pending { background: var(--warn-soft);   color: var(--warn); }
 .bp-chip-partial { background: var(--info-soft);   color: var(--info); }
 .bp-chip-unpaid  { background: var(--danger-soft); color: var(--danger); }
+
+.status-pill.status-rejected {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.detail-value.is-clear {
+  color: var(--ok);
+}
+
+.detail-value.is-due {
+  color: var(--danger);
+}
+
+.rejected-alert-banner {
+  width: 100%;
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in oklab, var(--danger) 45%, transparent);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.rejected-alert-title {
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.rejected-alert-item {
+  font-size: 0.84rem;
+  color: var(--text-dim);
+  line-height: 1.45;
+}
+
+.late-fee-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.month-row-meta-note {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.month-row-meta-note.is-rejected {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.month-row-meta-note.is-approved {
+  color: var(--ok);
+}

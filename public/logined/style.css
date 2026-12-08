@@ -607,3 +607,157 @@ h1 {
     width: 170px;
   }
 }
+
+/* ── Total Debt Summary Card ───────────────────────────────── */
+.debt-summary-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  border-left: 4px solid var(--accent);
+}
+
+.debt-summary-card.debt-clear {
+  border-left-color: var(--ok);
+}
+
+.debt-summary-card.debt-due {
+  border-left-color: var(--danger);
+}
+
+.debt-summary-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.debt-summary-label {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.debt-summary-sub {
+  font-size: 0.84rem;
+  color: var(--text-dim);
+}
+
+.debt-summary-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.debt-summary-amount {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--accent-2);
+}
+
+.debt-summary-card.debt-clear .debt-summary-amount {
+  color: var(--ok);
+}
+
+.debt-summary-card.debt-due .debt-summary-amount {
+  color: var(--danger);
+}
+
+.btn-pay-all-quick {
+  background: var(--accent-gradient);
+  color: var(--btn-primary-text);
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 6px 14px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.btn-pay-all-quick:hover {
+  opacity: 0.92;
+}
+
+/* ── Rejected Slip Alert Banner ────────────────────────────── */
+.rejected-alert-banner {
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in oklab, var(--danger) 45%, transparent);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.rejected-alert-title {
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.rejected-alert-item {
+  font-size: 0.84rem;
+  color: var(--text-dim);
+  line-height: 1.45;
+}
+
+/* ── Month Row Extra Meta (Due Date / Late Fee / Approved / Rejected) ── */
+.month-row-pill.pill-rejected {
+  background: #dc2626;
+}
+
+.late-fee-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.month-row-meta-note {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.month-row-meta-note.is-rejected {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.month-row-meta-note.is-approved {
+  color: var(--ok);
+}
+
+.summary-late {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* ── Dropzone + Paste Support ──────────────────────────────── */
+.slip-dropzone {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+}
+
+.slip-dropzone.dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.dropzone-hint {
+  font-size: 0.78rem;
+  color: var(--text-faint);
+}

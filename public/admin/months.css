@@ -47,6 +47,12 @@
   align-self: flex-start;
 }
 
+.month-form-hint {
+  font-size: 0.8rem;
+  color: var(--text-faint);
+  margin-top: -6px;
+}
+
 .status-text {
   font-size: 0.92rem;
   min-height: 1.2em;
@@ -139,6 +145,30 @@
 
 .month-card-stats strong {
   color: var(--text);
+}
+
+.month-card-policy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.policy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.policy-pill-muted {
+  background: var(--surface-2);
+  color: var(--text-dim);
 }
 
 .month-card-actions {

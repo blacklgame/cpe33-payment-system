@@ -10,9 +10,114 @@
 ------------------------------------------------------------ */
 
 const MONTH_ID_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DUE_DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const BANGKOK_OFFSET_MS = 7 * 3600 * 1000;
 
 function isValidMonthId(monthId) {
   return typeof monthId === "string" && MONTH_ID_RE.test(monthId);
+}
+
+function isValidDueDate(str) {
+  if (typeof str !== "string" || !DUE_DATE_RE.test(str)) return false;
+  const [y, m, d] = str.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function lastDayOfMonth(year, month) {
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+}
+
+function toMillis(input) {
+  if (input === undefined || input === null) return null;
+  if (typeof input === "number") return Number.isFinite(input) ? input : null;
+  if (input instanceof Date) {
+    const t = input.getTime();
+    return Number.isFinite(t) ? t : null;
+  }
+  if (typeof input.toMillis === "function") return input.toMillis();
+  if (typeof input.toDate === "function") return input.toDate().getTime();
+  if (typeof input === "string") {
+    const parsed = Date.parse(input);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function bangkokDateStr(input = Date.now()) {
+  if (typeof input === "string" && isValidDueDate(input)) return input;
+  const ms = toMillis(input);
+  const effectiveMs = ms !== null ? ms : Date.now();
+  return new Date(effectiveMs + BANGKOK_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function diffCalendarDays(fromYmd, toYmd) {
+  if (!isValidDueDate(fromYmd) || !isValidDueDate(toYmd)) return 0;
+  const [fy, fm, fd] = fromYmd.split("-").map(Number);
+  const [ty, tm, td] = toYmd.split("-").map(Number);
+  const fromUtc = Date.UTC(fy, fm - 1, fd);
+  const toUtc = Date.UTC(ty, tm - 1, td);
+  return Math.round((toUtc - fromUtc) / 86_400_000);
+}
+
+function computeMonthLedger(monthDef, record, referenceMs = Date.now()) {
+  const mDef = monthDef || {};
+  const rec = record || {};
+
+  const baseAmount = Number(rec.targetAmount || rec.amount || mDef.amount || 0);
+  const paidAmount = typeof rec.paidAmount === "number" ? rec.paidAmount : (rec.paid ? baseAmount : 0);
+  const reviewStatus = rec.reviewStatus || null;
+
+  const dueDate = typeof mDef.dueDate === "string" && isValidDueDate(mDef.dueDate) ? mDef.dueDate : null;
+  const rate = Number(mDef.lateFeePerDay) || 0;
+  const maxFee = Number(mDef.lateFeeMax) || 0;
+  const hasLatePolicy = !!(dueDate && rate > 0 && maxFee > 0);
+
+  let daysLate = 0;
+  let lateFee = 0;
+
+  if (rec.paid === true) {
+    lateFee = typeof rec.lateFee === "number" ? Math.max(0, rec.lateFee) : 0;
+    daysLate = typeof rec.daysLate === "number"
+      ? Math.max(0, rec.daysLate)
+      : (rate > 0 ? Math.round(lateFee / rate) : 0);
+  } else if (reviewStatus === "pending") {
+    if (typeof rec.lateFeeAtSubmission === "number") {
+      lateFee = Math.max(0, rec.lateFeeAtSubmission);
+      daysLate = typeof rec.daysLateAtSubmission === "number"
+        ? Math.max(0, rec.daysLateAtSubmission)
+        : (rate > 0 ? Math.round(lateFee / rate) : 0);
+    } else if (hasLatePolicy) {
+      const subMs = toMillis(rec.submittedAt) ?? referenceMs;
+      const subYmd = bangkokDateStr(subMs);
+      daysLate = Math.max(0, diffCalendarDays(dueDate, subYmd));
+      lateFee = Math.min(maxFee, daysLate * rate);
+    }
+  } else if (hasLatePolicy) {
+    const refYmd = bangkokDateStr(referenceMs);
+    daysLate = Math.max(0, diffCalendarDays(dueDate, refYmd));
+    lateFee = Math.min(maxFee, daysLate * rate);
+  }
+
+  const totalDue = baseAmount + lateFee;
+  const paid = !!(rec.paid === true || (totalDue > 0 && paidAmount >= totalDue));
+  const remainingBalance = paid ? 0 : Math.max(0, totalDue - paidAmount);
+  const isOverdue = !paid && hasLatePolicy && daysLate > 0;
+
+  return {
+    baseAmount,
+    lateFee,
+    daysLate,
+    totalDue,
+    paidAmount,
+    remainingBalance,
+    paid,
+    reviewStatus,
+    dueDate,
+    isOverdue,
+    hasLatePolicy
+  };
 }
 
 function monthIdOf(year, month) {
@@ -67,6 +172,9 @@ async function computeBatchProgress(db) {
       year: data.year || Number(mDoc.id.split("-")[0]) || null,
       month: data.month || Number(mDoc.id.split("-")[1]) || null,
       amount: Number(data.amount) || 0,
+      dueDate: typeof data.dueDate === "string" ? data.dueDate : null,
+      lateFeePerDay: Number(data.lateFeePerDay) || 0,
+      lateFeeMax: Number(data.lateFeeMax) || 0,
       paidCount: 0,
       pendingCount: 0,
       partialCount: 0,
@@ -85,15 +193,13 @@ async function computeBatchProgress(db) {
 
     const data = doc.data() || {};
     const mDef = monthDefById[doc.id] || {};
-    const mTarget = Number(data.targetAmount || data.amount || mDef.amount || 0);
-    const mPaid = typeof data.paidAmount === "number" ? data.paidAmount : (data.paid ? mTarget : 0);
-    const isPaid = data.paid === true || (mTarget > 0 && mPaid >= mTarget);
+    const ledger = computeMonthLedger(mDef, data);
 
-    if (isPaid) {
+    if (ledger.paid) {
       bucket.paidCount += 1;
-    } else if (data.reviewStatus === "pending") {
+    } else if (ledger.reviewStatus === "pending") {
       bucket.pendingCount += 1;
-    } else if (mPaid > 0) {
+    } else if (ledger.paidAmount > 0) {
       bucket.partialCount += 1;
     }
   });
@@ -139,4 +245,15 @@ async function updateMonthsPaidCounts(db) {
   }
 }
 
-module.exports = { isValidMonthId, monthIdOf, labelOf, computeBatchProgress, updateMonthsPaidCounts };
+module.exports = {
+  isValidMonthId,
+  isValidDueDate,
+  lastDayOfMonth,
+  bangkokDateStr,
+  diffCalendarDays,
+  computeMonthLedger,
+  monthIdOf,
+  labelOf,
+  computeBatchProgress,
+  updateMonthsPaidCounts
+};

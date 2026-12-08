@@ -21,6 +21,7 @@
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
 import { auth } from "./firebase-admin.js";
 import { touchActivity, checkIsInactive, clearActivity } from "../auth-session.js";
+import { computeMonthLedger, formatThaiDate, escapeHtml } from "../dues-ledger.js";
 
 const welcomeMsg = document.getElementById("welcomeMsg");
 const loadingText = document.getElementById("loadingText");
@@ -81,6 +82,8 @@ const frStudentMeta = document.getElementById("frStudentMeta");
 const frPaymentMode = document.getElementById("frPaymentMode");
 const frDeclaredAmount = document.getElementById("frDeclaredAmount");
 const frTargetAmount = document.getElementById("frTargetAmount");
+const frLateFeeRow = document.getElementById("frLateFeeRow");
+const frLateFee = document.getElementById("frLateFee");
 const frAlreadyPaidRow = document.getElementById("frAlreadyPaidRow");
 const frAlreadyPaid = document.getElementById("frAlreadyPaid");
 const frVerifiedAmountInput = document.getElementById("frVerifiedAmountInput");
@@ -250,53 +253,73 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
     const pendingEntry = pendingEntries[0] || null;
     const pendingDoc = pendingEntry ? pendingEntry[1] : null;
 
+    let lateFee = 0;
+    let daysLate = 0;
+    let totalDue = 0;
+    let rejectReason = null;
+    let approvedAt = null;
+
     if (monthId === "ALL") {
-      const sumTarget = rawMonths.reduce((sum, m) => {
+      let sumTarget = 0;
+      let sumLateFee = 0;
+      let sumTotalDue = 0;
+      let sumPaid = 0;
+      let sumRemaining = 0;
+      let maxDaysLate = 0;
+
+      rawMonths.forEach((m) => {
         const mSnap = studentMonthlyMap[m.id] || {};
-        return sum + (mSnap.targetAmount || mSnap.amount || m.amount || 0);
-      }, 0);
+        const ledger = computeMonthLedger(m, mSnap);
+        sumTarget += ledger.baseAmount;
+        sumLateFee += ledger.lateFee;
+        sumTotalDue += ledger.totalDue;
+        sumPaid += ledger.paidAmount;
+        sumRemaining += ledger.remainingBalance;
+        if (ledger.isOverdue && ledger.daysLate > maxDaysLate) {
+          maxDaysLate = ledger.daysLate;
+        }
+      });
 
-      const sumPaid = rawMonths.reduce((sum, m) => {
-        const mSnap = studentMonthlyMap[m.id] || {};
-        const t = mSnap.targetAmount || mSnap.amount || m.amount || 0;
-        return sum + (mSnap.paidAmount || (mSnap.paid ? t : 0));
-      }, 0);
-
-      const sumRemaining = Math.max(0, sumTarget - sumPaid);
-
-      paid = sumPaid >= sumTarget && sumTarget > 0;
+      paid = sumPaid >= sumTotalDue && sumTotalDue > 0;
       pendingReview = !!pendingDoc;
       slipUrl = pendingDoc ? pendingDoc.slipUrl : (monthDocs.find((m) => m.slipUrl)?.slipUrl || null);
       slipPublicId = pendingDoc ? pendingDoc.slipPublicId : (monthDocs.find((m) => m.slipPublicId)?.slipPublicId || null);
       amount = sumTarget;
       targetAmount = sumTarget;
+      lateFee = sumLateFee;
+      daysLate = maxDaysLate;
+      totalDue = sumTotalDue;
       paidAmount = sumPaid;
       remainingBalance = sumRemaining;
       const pendingFallback = pendingDoc
-        ? (pendingDoc.paymentMode === "all" ? (sumRemaining || sumTarget) : (pendingDoc.targetAmount || pendingDoc.amount || sumTarget))
+        ? (pendingDoc.paymentMode === "all" ? (sumRemaining || sumTotalDue) : (pendingDoc.targetAmount || pendingDoc.amount || sumTotalDue))
         : null;
       amountPaid = pendingDoc ? (pendingDoc.amountPaid ?? pendingFallback) : null;
       paymentMode = pendingDoc ? pendingDoc.paymentMode : (monthDocs.find((m) => m.paymentMode)?.paymentMode || "all");
-
+      rejectReason = pendingDoc ? null : (monthDocs.find((m) => m.reviewStatus === "rejected" && m.rejectReason)?.rejectReason || null);
     } else {
       const monthly = studentMonthlyMap[monthId] || null;
       const mDef = rawMonths.find((m) => m.id === monthId) || {};
-      const mTarget = monthly?.targetAmount || monthly?.amount || mDef.amount || 0;
-      const mPaid = monthly?.paidAmount || (monthly?.paid ? mTarget : 0);
+      const ledger = computeMonthLedger(mDef, monthly);
 
-      paid = !!(monthly && (monthly.paid || (mTarget > 0 && mPaid >= mTarget)));
-      pendingReview = !!(monthly && monthly.reviewStatus === "pending");
+      paid = ledger.paid;
+      pendingReview = ledger.reviewStatus === "pending";
 
       // Strictly scope slip to THIS month when monthId is a specific month
       slipUrl = monthly?.slipUrl || null;
       slipPublicId = monthly?.slipPublicId || null;
 
-      amount = mTarget;
-      targetAmount = mTarget;
-      paidAmount = mPaid;
-      remainingBalance = Math.max(0, mTarget - mPaid);
+      amount = ledger.baseAmount;
+      targetAmount = ledger.baseAmount;
+      lateFee = ledger.lateFee;
+      daysLate = ledger.daysLate;
+      totalDue = ledger.totalDue;
+      paidAmount = ledger.paidAmount;
+      remainingBalance = ledger.remainingBalance;
       amountPaid = monthly?.amountPaid || null;
       paymentMode = monthly?.paymentMode || null;
+      rejectReason = monthly?.reviewStatus === "rejected" ? (monthly.rejectReason || null) : null;
+      approvedAt = monthly?.approvedAt || null;
     }
 
     let slipMonthId = null;
@@ -349,10 +372,15 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
       slipMonthId: slipMonthId || currentMonthId,
       amount,
       targetAmount,
+      lateFee,
+      daysLate,
+      totalDue,
       paidAmount,
       remainingBalance,
       amountPaid,
-      paymentMode
+      paymentMode,
+      rejectReason,
+      approvedAt
     };
   });
 }
@@ -381,7 +409,7 @@ function updateMonthTotal() {
   const partialCount = activeUsers.filter((u) => u.displayStatus === "partial").length;
   const unpaidCount = activeUsers.filter((u) => u.displayStatus === "unpaid").length;
   const totalCollected = activeUsers.reduce((sum, u) => sum + (u.paidAmount || 0), 0);
-  const expectedTotal = activeUsers.reduce((sum, u) => sum + (u.targetAmount || 0), 0);
+  const expectedTotal = activeUsers.reduce((sum, u) => sum + (u.totalDue || u.targetAmount || 0), 0);
 
   const pctByPeople = activeTotal > 0 ? Math.round((paidCount / activeTotal) * 100) : 0;
   const pctByAmount = expectedTotal > 0
@@ -1065,7 +1093,7 @@ async function copyTextWithToast(text, successMsg) {
   showToast(successMsg);
 }
 
-function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus, displayStatus, slipUrl, slipPublicId, slipMonthId, amount, targetAmount, paidAmount, remainingBalance, amountPaid, paymentMode }, searchTokens = []) {
+function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus, displayStatus, slipUrl, slipPublicId, slipMonthId, amount, targetAmount, lateFee, daysLate, totalDue, paidAmount, remainingBalance, amountPaid, paymentMode }, searchTokens = []) {
   const rowStatus = displayStatus || "unpaid";
   const meta = STATUS_META[rowStatus] || STATUS_META.unpaid;
 
@@ -1121,11 +1149,18 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
   const studentText = document.createElement("div");
   studentText.className = "student-text";
 
+  const nameBtn = document.createElement("button");
+  nameBtn.type = "button";
+  nameBtn.className = "student-name-btn";
+  nameBtn.title = "คลิกเพื่อดูสรุปการชำระเงินทุกเดือน";
+  nameBtn.addEventListener("click", () => openStudentDetail(nuid));
+
   const nameEl = document.createElement("div");
   nameEl.className = "user-name";
   nameEl.title = name;
   appendHighlightedText(nameEl, name, searchTokens);
-  studentText.appendChild(nameEl);
+  nameBtn.appendChild(nameEl);
+  studentText.appendChild(nameBtn);
 
   const emailEl = document.createElement("div");
   emailEl.className = "user-email";
@@ -1189,12 +1224,14 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
   const paySub = document.createElement("div");
   paySub.className = "pay-sub";
 
+  const effectiveTotalDue = totalDue ?? targetAmount ?? amount ?? 0;
+
   if (pendingReview && (amountPaid != null || amount != null)) {
     const modeLabel = paymentMode === "installment" ? "ผ่อนจ่าย" : (paymentMode === "all" ? "จ่ายเหมาทุกเดือน" : "จ่ายเต็ม");
-    const pAmt = amountPaid != null ? amountPaid : (amount || 0);
+    const pAmt = amountPaid != null ? amountPaid : (effectiveTotalDue || 0);
     payMain.classList.add("is-pending");
     payMain.textContent = `รออนุมัติ ฿${Number(pAmt).toLocaleString("th-TH")}`;
-    paySub.textContent = modeLabel;
+    paySub.textContent = lateFee > 0 ? `${modeLabel} · ค่าปรับ +฿${lateFee}` : modeLabel;
     paySummary.appendChild(payMain);
     paySummary.appendChild(paySub);
   } else if (rowStatus === "termination") {
@@ -1203,11 +1240,12 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
     paySub.textContent = "ไม่นับในยอดรวม";
     paySummary.appendChild(payMain);
     paySummary.appendChild(paySub);
-  } else if (paidAmount != null && targetAmount != null && paidAmount > 0 && !paid) {
-    const pct = targetAmount > 0 ? Math.min(100, Math.round((paidAmount / targetAmount) * 100)) : 0;
+  } else if (paidAmount != null && effectiveTotalDue > 0 && paidAmount > 0 && !paid) {
+    const pct = Math.min(100, Math.round((paidAmount / effectiveTotalDue) * 100));
     payMain.classList.add("is-partial");
-    payMain.textContent = `฿${Number(paidAmount).toLocaleString("th-TH")} / ฿${Number(targetAmount).toLocaleString("th-TH")}`;
-    paySub.textContent = `${pct}% · ค้าง ฿${Number(remainingBalance || 0).toLocaleString("th-TH")}`;
+    payMain.textContent = `฿${Number(paidAmount).toLocaleString("th-TH")} / ฿${Number(effectiveTotalDue).toLocaleString("th-TH")}`;
+    paySub.innerHTML = `${pct}% · ค้าง ฿${Number(remainingBalance || 0).toLocaleString("th-TH")}` +
+      (lateFee > 0 ? `<span class="late-fee-tag">+ค่าปรับ ฿${lateFee}</span>` : "");
 
     const track = document.createElement("div");
     track.className = "pay-mini-track";
@@ -1223,16 +1261,19 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
     const displayAmt = paidAmount ?? amount ?? 0;
     payMain.classList.add("is-paid");
     payMain.textContent = `฿${Number(displayAmt).toLocaleString("th-TH")}`;
-    paySub.textContent = "ชำระครบแล้ว";
+    paySub.textContent = lateFee > 0 ? `ชำระครบ (รวมค่าปรับ +฿${lateFee})` : "ชำระครบแล้ว";
     paySummary.appendChild(payMain);
     paySummary.appendChild(paySub);
   } else {
-    const targetAmt = targetAmount ?? amount ?? 0;
     payMain.classList.add("is-unpaid");
-    payMain.textContent = targetAmt > 0 ? `ค้าง ฿${Number(targetAmt).toLocaleString("th-TH")}` : "ยังไม่ชำระ";
+    payMain.textContent = effectiveTotalDue > 0 ? `ค้าง ฿${Number(effectiveTotalDue).toLocaleString("th-TH")}` : "ยังไม่ชำระ";
     paySummary.appendChild(payMain);
-    if (targetAmt > 0) {
-      paySub.textContent = "ยังไม่มีสลิป";
+    if (effectiveTotalDue > 0) {
+      if (lateFee > 0) {
+        paySub.innerHTML = `ต้น ฿${Number(targetAmount || 0).toLocaleString("th-TH")} <span class="late-fee-tag">+ค่าปรับ ฿${lateFee}${daysLate ? ` (${daysLate} วัน)` : ""}</span>`;
+      } else {
+        paySub.textContent = "ยังไม่มีสลิป";
+      }
       paySummary.appendChild(paySub);
     }
   }
@@ -1494,9 +1535,16 @@ async function handleApprove(nuid, triggerEl, declaredAmount, targetMonthId) {
 
 async function handleReject(nuid, slipPublicId, triggerEl, targetMonthId) {
   if (actionInFlight) return;
-  const confirmed = window.confirm(
-    `ยืนยันปฏิเสธสลิปของรหัสนิสิต ${nuid}?\nสลิปจะถูกลบและสถานะจะเปลี่ยนเป็น "สลิปถูกปฏิเสธ" สำหรับเดือนนี้\nนิสิตจะสามารถอัปโหลดสลิปใหม่สำหรับเดือนนี้ได้อีกครั้ง`
-  );
+  const userObj = allUsers.find((u) => u.nuid === nuid);
+  const mId = targetMonthId || currentMonthId;
+  const mObj = rawMonths.find((m) => m.id === mId);
+  const monthLabel = mObj ? (mObj.label || mObj.id) : (mId === "ALL" ? "ทุกเดือน" : mId);
+
+  const { confirmed, reason } = await promptRejectReason({
+    nuid,
+    name: userObj?.name || "",
+    monthLabel
+  });
   if (!confirmed) return;
 
   const originalText = triggerEl.textContent;
@@ -1507,8 +1555,9 @@ async function handleReject(nuid, slipPublicId, triggerEl, targetMonthId) {
   try {
     const res = await authorizedFetch("/api/admin/delete-slip", {
       nuid,
-      monthId: targetMonthId || currentMonthId,
+      monthId: mId,
       slipPublicId,
+      rejectReason: reason,
       confirm: true
     });
 
@@ -1597,23 +1646,28 @@ function getPendingReviewItems() {
     }
 
     const studentMonthlyMap = rawMonthlyPayments[nuid] || {};
-    const totalRemainingAll = rawMonths.reduce((sum, m) => {
-      const snap = studentMonthlyMap[m.id] || {};
-      const t = snap.targetAmount || snap.amount || m.amount || 0;
-      const p = snap.paidAmount || (snap.paid ? t : 0);
-      return sum + Math.max(0, t - p);
-    }, 0);
-
     const pendingEntries = Object.entries(studentMonthlyMap)
       .filter(([, mSnap]) => mSnap && mSnap.reviewStatus === "pending" && mSnap.slipUrl && mSnap.slipUrl.startsWith("https://"))
       .sort(([a], [b]) => a.localeCompare(b));
 
     pendingEntries.forEach(([mId, mSnap]) => {
       const mDef = monthById[mId] || {};
-      const mTarget = mSnap.targetAmount || mSnap.amount || mDef.amount || 0;
-      const mPaid = mSnap.paidAmount || (mSnap.paid ? mTarget : 0);
-      const mRemaining = Math.max(0, mTarget - mPaid);
+      const refMs = mSnap.submittedAt ? Date.parse(mSnap.submittedAt) : Date.now();
+      const ledger = computeMonthLedger(mDef, mSnap, Number.isFinite(refMs) ? refMs : Date.now());
       const isAllMode = mSnap.paymentMode === "all";
+
+      let allBase = 0;
+      let allLate = 0;
+      let allRemaining = 0;
+      if (isAllMode) {
+        rawMonths.forEach((m) => {
+          const snap = studentMonthlyMap[m.id] || {};
+          const l = computeMonthLedger(m, snap, Number.isFinite(refMs) ? refMs : Date.now());
+          allBase += l.baseAmount;
+          allLate += l.lateFee;
+          allRemaining += l.remainingBalance;
+        });
+      }
 
       items.push({
         nuid,
@@ -1623,11 +1677,14 @@ function getPendingReviewItems() {
         slipUrl: mSnap.slipUrl,
         slipPublicId: mSnap.slipPublicId || null,
         slipMonthId: mId,
-        amount: isAllMode ? totalRemainingAll : mTarget,
-        targetAmount: isAllMode ? totalRemainingAll : mTarget,
-        paidAmount: isAllMode ? 0 : mPaid,
-        remainingBalance: isAllMode ? totalRemainingAll : mRemaining,
-        amountPaid: mSnap.amountPaid ?? (isAllMode ? totalRemainingAll : mRemaining || mTarget),
+        amount: isAllMode ? allBase : ledger.baseAmount,
+        targetAmount: isAllMode ? allBase : ledger.baseAmount,
+        lateFee: isAllMode ? allLate : ledger.lateFee,
+        daysLate: ledger.daysLate,
+        totalDue: isAllMode ? (allBase + allLate) : ledger.totalDue,
+        paidAmount: isAllMode ? 0 : ledger.paidAmount,
+        remainingBalance: isAllMode ? allRemaining : ledger.remainingBalance,
+        amountPaid: mSnap.amountPaid ?? (isAllMode ? allRemaining : ledger.remainingBalance || ledger.totalDue),
         paymentMode: mSnap.paymentMode || "full"
       });
     });
@@ -1731,11 +1788,20 @@ function renderFastReviewItem() {
   const modeLabel = item.paymentMode === "installment" ? "ผ่อนชำระ" : (item.paymentMode === "all" ? "จ่ายเหมาทุกเดือน" : "จ่ายเต็มจำนวน");
   frPaymentMode.textContent = modeLabel;
 
-  const declaredAmt = item.amountPaid != null ? item.amountPaid : (item.amount || 0);
+  const declaredAmt = item.amountPaid != null ? item.amountPaid : (item.totalDue || item.amount || 0);
   frDeclaredAmount.textContent = `฿ ${Number(declaredAmt).toLocaleString("th-TH", { minimumFractionDigits: 2 })}`;
 
   const targetAmt = item.targetAmount != null ? item.targetAmount : (item.amount || 0);
   frTargetAmount.textContent = `฿ ${Number(targetAmt).toLocaleString("th-TH", { minimumFractionDigits: 2 })}`;
+
+  if (frLateFeeRow && frLateFee) {
+    if (item.lateFee > 0) {
+      frLateFeeRow.style.display = "flex";
+      frLateFee.textContent = `+฿ ${Number(item.lateFee).toLocaleString("th-TH", { minimumFractionDigits: 2 })}${item.daysLate ? ` (${item.daysLate} วัน)` : ""}`;
+    } else {
+      frLateFeeRow.style.display = "none";
+    }
+  }
 
   if (frAlreadyPaidRow && frAlreadyPaid) {
     if (item.paidAmount != null && item.paidAmount > 0) {
@@ -1746,7 +1812,8 @@ function renderFastReviewItem() {
     }
   }
 
-  frVerifiedAmountInput.value = declaredAmt > 0 ? declaredAmt : (targetAmt > 0 ? targetAmt : "");
+  const suggestedVerified = declaredAmt > 0 ? declaredAmt : ((item.totalDue || targetAmt) > 0 ? (item.totalDue || targetAmt) : "");
+  frVerifiedAmountInput.value = suggestedVerified;
   frStatusMsg.textContent = "";
   frStatusMsg.style.color = "var(--text-dim)";
 
@@ -1835,9 +1902,15 @@ async function rejectFastReviewCurrent() {
   const item = fastReviewQueue[fastReviewIndex];
   if (!item) return;
 
-  const confirmed = window.confirm(
-    `ยืนยันปฏิเสธสลิปของรหัสนิสิต ${item.nuid} (${item.name})?\nสลิปจะถูกลบและนิสิตจะสามารถอัปโหลดใหม่ได้`
-  );
+  const targetMonthId = item.slipMonthId || currentMonthId;
+  const mObj = rawMonths.find((m) => m.id === targetMonthId);
+  const monthLabel = mObj ? (mObj.label || mObj.id) : targetMonthId;
+
+  const { confirmed, reason } = await promptRejectReason({
+    nuid: item.nuid,
+    name: item.name,
+    monthLabel
+  });
   if (!confirmed) return;
 
   frApproveBtn.disabled = true;
@@ -1849,11 +1922,11 @@ async function rejectFastReviewCurrent() {
   actionInFlight = true;
 
   try {
-    const targetMonthId = item.slipMonthId || currentMonthId;
     const res = await authorizedFetch("/api/admin/delete-slip", {
       nuid: item.nuid,
       monthId: targetMonthId,
       slipPublicId: item.slipPublicId,
+      rejectReason: reason,
       confirm: true
     });
 
@@ -1973,6 +2046,7 @@ if (frRejectBtn) {
 // Global Keyboard Shortcuts for Fast Review Mode
 window.addEventListener("keydown", (e) => {
   if (!fastReviewIsOpen) return;
+  if (rejectReasonDialog?.open || studentDetailDialog?.open) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
   if (e.key === "Escape") {
@@ -2035,7 +2109,217 @@ window.addEventListener("keydown", (e) => {
 
 const adminActionBar = document.getElementById("adminActionBar");
 const exportCsvBtn   = document.getElementById("exportCsvBtn");
+const exportMatrixCsvBtn = document.getElementById("exportMatrixCsvBtn");
 const copyUnpaidBtn  = document.getElementById("copyUnpaidBtn");
+
+// Native <dialog> refs: Reject Reason & Student Detail Drawer
+const rejectReasonDialog  = document.getElementById("rejectReasonDialog");
+const rejectDialogCloseX  = document.getElementById("rejectDialogCloseX");
+const rejectDialogSub     = document.getElementById("rejectDialogSub");
+const rejectChips         = document.getElementById("rejectChips");
+const rejectReasonInput   = document.getElementById("rejectReasonInput");
+
+const studentDetailDialog = document.getElementById("studentDetailDialog");
+const sdTitle             = document.getElementById("sdTitle");
+const sdSubtitle          = document.getElementById("sdSubtitle");
+const sdTotalPaid         = document.getElementById("sdTotalPaid");
+const sdTotalRemaining    = document.getElementById("sdTotalRemaining");
+const sdPaidMonths        = document.getElementById("sdPaidMonths");
+const sdMonthsList        = document.getElementById("sdMonthsList");
+
+// Fallback light-dismiss for browsers without <dialog closedby="any"> (e.g. Safari)
+function setupDialogLightDismissFallback() {
+  if ("closedBy" in HTMLDialogElement.prototype) return;
+  const outside = (e, dialog) => {
+    const r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+    let pressedOutside = false;
+    dialog.addEventListener("pointerdown", (e) => { pressedOutside = outside(e, dialog); });
+    dialog.addEventListener("pointerup", (e) => {
+      if (pressedOutside && outside(e, dialog)) dialog.close("cancel");
+    });
+  }
+}
+setupDialogLightDismissFallback();
+
+if (rejectChips && rejectReasonInput) {
+  rejectChips.querySelectorAll(".reject-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const val = chip.dataset.reason || "";
+      const wasActive = chip.classList.contains("active");
+      rejectChips.querySelectorAll(".reject-chip").forEach((c) => c.classList.remove("active"));
+      if (wasActive) {
+        rejectReasonInput.value = "";
+      } else {
+        chip.classList.add("active");
+        rejectReasonInput.value = val;
+      }
+    });
+  });
+}
+
+if (rejectDialogCloseX && rejectReasonDialog) {
+  rejectDialogCloseX.addEventListener("click", () => rejectReasonDialog.close("cancel"));
+}
+
+if (rejectReasonInput && rejectReasonDialog) {
+  rejectReasonInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      rejectReasonDialog.close("confirm");
+    }
+  });
+}
+
+function promptRejectReason({ nuid, name, monthLabel }) {
+  if (!rejectReasonDialog || typeof rejectReasonDialog.showModal !== "function") {
+    const ok = window.confirm(`ยืนยันปฏิเสธสลิปของรหัสนิสิต ${nuid}?`);
+    return Promise.resolve({ confirmed: ok, reason: "" });
+  }
+
+  return new Promise((resolve) => {
+    if (rejectDialogSub) {
+      rejectDialogSub.textContent = `นิสิต ${nuid}${name ? ` (${name})` : ""}${monthLabel ? ` · ${monthLabel}` : ""} — สลิปจะถูกลบและนิสิตจะอัปโหลดใหม่ได้อีกครั้ง`;
+    }
+    if (rejectReasonInput) rejectReasonInput.value = "";
+    if (rejectChips) {
+      rejectChips.querySelectorAll(".reject-chip").forEach((c) => c.classList.remove("active"));
+    }
+
+    rejectReasonDialog.returnValue = "";
+    rejectReasonDialog.addEventListener(
+      "close",
+      () => {
+        const rv = rejectReasonDialog.returnValue;
+        rejectReasonDialog.returnValue = "";
+        const reason = rejectReasonInput ? rejectReasonInput.value.trim() : "";
+        resolve({ confirmed: rv === "confirm", reason });
+      },
+      { once: true }
+    );
+
+    rejectReasonDialog.showModal();
+  });
+}
+
+function openStudentDetail(nuid) {
+  if (!studentDetailDialog || typeof studentDetailDialog.showModal !== "function") return;
+  const userObj = allUsers.find((u) => u.nuid === nuid);
+  const rawUser = rawUsers.find((u) => u.id === nuid);
+  const name = userObj?.name || rawUser?.name || "-";
+  const email = userObj?.email || rawUser?.email || "-";
+  const studentMonthlyMap = rawMonthlyPayments[nuid] || {};
+  const isTerminated = rawPayments.some((p) => p.id === nuid && p.studentStatus === "termination");
+
+  if (sdTitle) sdTitle.textContent = name;
+  if (sdSubtitle) {
+    sdSubtitle.innerHTML = `<span>รหัสนิสิต: <strong>${escapeHtml(nuid)}</strong></span> · <span>${escapeHtml(email)}</span>` +
+      (isTerminated ? ` · <span class="late-fee-tag">พ้นสภาพ</span>` : "");
+  }
+
+  const orderedMonths = rawMonths.slice().sort((a, b) => b.id.localeCompare(a.id));
+  let totalPaid = 0;
+  let totalRemaining = 0;
+  let paidCount = 0;
+
+  if (sdMonthsList) sdMonthsList.innerHTML = "";
+
+  orderedMonths.forEach((m) => {
+    const rec = studentMonthlyMap[m.id] || null;
+    const ledger = computeMonthLedger(m, rec);
+    if (!isTerminated) {
+      totalPaid += ledger.paidAmount;
+      totalRemaining += ledger.remainingBalance;
+      if (ledger.paid) paidCount += 1;
+    }
+
+    if (!sdMonthsList) return;
+
+    let pillCls = "status-unpaid";
+    let pillLabel = "ยังไม่จ่าย";
+    if (isTerminated) {
+      pillCls = "status-termination";
+      pillLabel = "พ้นสภาพ";
+    } else if (ledger.paid) {
+      pillCls = "status-normal";
+      pillLabel = "จ่ายแล้ว";
+    } else if (ledger.reviewStatus === "pending") {
+      pillCls = "status-pending";
+      pillLabel = "รอตรวจสอบ";
+    } else if (ledger.paidAmount > 0) {
+      pillCls = "status-partial";
+      pillLabel = "ผ่อนจ่าย";
+    } else if (ledger.reviewStatus === "rejected") {
+      pillCls = "status-unpaid";
+      pillLabel = "สลิปถูกปฏิเสธ";
+    }
+
+    const card = document.createElement("div");
+    card.className = "sd-month-card";
+
+    const latePart = ledger.lateFee > 0
+      ? `<span class="late-fee-tag">+ค่าปรับ ฿${ledger.lateFee}${ledger.daysLate ? ` (${ledger.daysLate} วัน)` : ""}</span>`
+      : "";
+    const approvedStr = rec?.approvedAt ? ` · อนุมัติ ${escapeHtml(formatThaiDate(rec.approvedAt))}` : "";
+    const dueStr = ledger.dueDate && !ledger.paid ? ` · ครบกำหนด ${escapeHtml(formatThaiDate(ledger.dueDate))}` : "";
+
+    card.innerHTML = `
+      <div class="sd-month-top">
+        <span class="sd-month-name">${escapeHtml(m.label || m.id)}</span>
+        <span class="status-pill ${pillCls}">${escapeHtml(pillLabel)}</span>
+      </div>
+      <div class="sd-month-meta">
+        <span>จ่ายแล้ว ฿${ledger.paidAmount.toLocaleString("th-TH")} / ฿${ledger.totalDue.toLocaleString("th-TH")}</span>
+        ${latePart}
+        <span>${approvedStr}${dueStr}</span>
+      </div>
+    `;
+
+    if (rec?.reviewStatus === "rejected" && rec.rejectReason) {
+      const rejEl = document.createElement("div");
+      rejEl.className = "sd-reject-note";
+      rejEl.textContent = `เหตุผลที่ปฏิเสธ: ${rec.rejectReason}`;
+      card.appendChild(rejEl);
+    }
+
+    const actionsRow = document.createElement("div");
+    actionsRow.className = "sd-month-actions";
+    if (rec?.slipUrl && rec.slipUrl.startsWith("https://")) {
+      const link = document.createElement("a");
+      link.href = rec.slipUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "action-btn-view";
+      link.textContent = "🖼 ดูสลิป";
+      actionsRow.appendChild(link);
+    }
+    if (ledger.reviewStatus === "pending" && !isTerminated) {
+      const fastBtn = document.createElement("button");
+      fastBtn.type = "button";
+      fastBtn.className = "action-btn-fast";
+      fastBtn.textContent = "⚡ ตรวจสลิป";
+      fastBtn.addEventListener("click", () => {
+        studentDetailDialog.close("close");
+        openFastReviewForUser(nuid, m.id);
+      });
+      actionsRow.appendChild(fastBtn);
+    }
+    if (actionsRow.children.length > 0) {
+      card.appendChild(actionsRow);
+    }
+
+    sdMonthsList.appendChild(card);
+  });
+
+  if (sdTotalPaid) sdTotalPaid.textContent = `฿${totalPaid.toLocaleString("th-TH")}`;
+  if (sdTotalRemaining) sdTotalRemaining.textContent = `฿${totalRemaining.toLocaleString("th-TH")}`;
+  if (sdPaidMonths) sdPaidMonths.textContent = `${paidCount}/${orderedMonths.length}`;
+
+  studentDetailDialog.returnValue = "";
+  studentDetailDialog.showModal();
+}
 
 // Show/hide the action bar whenever the view re-renders
 function updateAdminActionBar() {
@@ -2065,7 +2349,7 @@ function exportDashboardCsv() {
     ? "รวมทุกเดือน"
     : (curMonthObj ? (curMonthObj.label || curMonthObj.id) : currentMonthId || "ทั้งหมด");
 
-  const headers = ["ลำดับ", "รหัสนิสิต", "ชื่อ-สกุล", "อีเมล", "สถานะ", "เป้าหมาย (บาท)", "ชำระแล้ว (บาท)", "คงเหลือ (บาท)"];
+  const headers = ["ลำดับ", "รหัสนิสิต", "ชื่อ-สกุล", "อีเมล", "สถานะ", "เป้าหมาย (บาท)", "ค่าปรับล่าช้า (บาท)", "ชำระแล้ว (บาท)", "คงเหลือ (บาท)"];
 
   const STATUS_TH = {
     paid: "จ่ายแล้ว",
@@ -2083,6 +2367,7 @@ function exportDashboardCsv() {
     u.email,
     STATUS_TH[u.displayStatus] || u.displayStatus,
     u.targetAmount != null ? u.targetAmount : "",
+    u.lateFee != null ? u.lateFee : 0,
     u.paidAmount  != null ? u.paidAmount  : "",
     u.remainingBalance != null ? u.remainingBalance : ""
   ]);
@@ -2105,6 +2390,94 @@ function exportDashboardCsv() {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+// ── Export Matrix CSV (All Students × All Months) ─────────────
+function exportMatrixCsv() {
+  if (rawUsers.length === 0 || rawMonths.length === 0) return;
+
+  const sortedMonths = rawMonths.slice().sort((a, b) => a.id.localeCompare(b.id));
+  const sortedUsers = rawUsers.slice().sort((a, b) => a.id.localeCompare(b.id));
+  const terminatedSet = new Set(
+    rawPayments.filter((p) => p && p.studentStatus === "termination").map((p) => p.id)
+  );
+
+  const headers = [
+    "ลำดับ",
+    "รหัสนิสิต",
+    "ชื่อ-สกุล",
+    "สถานะนิสิต",
+    ...sortedMonths.map((m) => m.label || m.id),
+    "ชำระแล้วรวม (บาท)",
+    "ค่าปรับรวม (บาท)",
+    "ค้างชำระรวม (บาท)"
+  ];
+
+  const rows = sortedUsers.map((u, idx) => {
+    const isTerm = terminatedSet.has(u.id);
+    const studentMonthlyMap = rawMonthlyPayments[u.id] || {};
+    let totalPaid = 0;
+    let totalLate = 0;
+    let totalRemaining = 0;
+
+    const monthCells = sortedMonths.map((m) => {
+      if (isTerm) return "พ้นสภาพ";
+      const rec = studentMonthlyMap[m.id] || null;
+      const ledger = computeMonthLedger(m, rec);
+      totalPaid += ledger.paidAmount;
+      totalLate += ledger.lateFee;
+      totalRemaining += ledger.remainingBalance;
+
+      if (ledger.paid) return `จ่ายแล้ว (${ledger.paidAmount})`;
+      if (ledger.reviewStatus === "pending") return "รอตรวจสอบ";
+      if (ledger.paidAmount > 0) return `ผ่อน ${ledger.paidAmount}/${ledger.totalDue}`;
+      return ledger.lateFee > 0 ? `ค้าง ${ledger.totalDue} (+ปรับ ${ledger.lateFee})` : `ค้าง ${ledger.totalDue}`;
+    });
+
+    return [
+      idx + 1,
+      u.id,
+      u.name || "-",
+      isTerm ? "พ้นสภาพ" : "ปกติ",
+      ...monthCells,
+      isTerm ? 0 : totalPaid,
+      isTerm ? 0 : totalLate,
+      isTerm ? 0 : totalRemaining
+    ];
+  });
+
+  const csvContent = [headers, ...rows]
+    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
+    .join("\n");
+
+  const bom = "\uFEFF";
+  const blob = new Blob([bom + csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+
+  const dateStr = new Date().toLocaleDateString("th-TH", { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/\//g, "-");
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `CPE33_matrix_${dateStr}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+if (exportMatrixCsvBtn) {
+  let exportMatrixTimer = null;
+  const exportMatrixOrig = exportMatrixCsvBtn.textContent.trim();
+  exportMatrixCsvBtn.addEventListener("click", () => {
+    exportMatrixCsv();
+    if (exportMatrixTimer) clearTimeout(exportMatrixTimer);
+    exportMatrixCsvBtn.textContent = "✅ ดาวน์โหลดแล้ว";
+    exportMatrixCsvBtn.classList.add("copied");
+    exportMatrixTimer = setTimeout(() => {
+      exportMatrixCsvBtn.textContent = exportMatrixOrig;
+      exportMatrixCsvBtn.classList.remove("copied");
+      exportMatrixTimer = null;
+    }, 2000);
+  });
 }
 
 if (exportCsvBtn) {
@@ -2140,10 +2513,19 @@ function buildUnpaidMessage() {
 
   const siteUrl = window.location.origin;
 
+  const dueHint =
+    currentMonthId !== "ALL" && curMonthObj && curMonthObj.dueDate
+      ? `ครบกำหนด ${formatThaiDate(curMonthObj.dueDate)}` +
+        (Number(curMonthObj.lateFeePerDay) > 0 && Number(curMonthObj.lateFeeMax) > 0
+          ? ` (หากเกินกำหนด ปรับ ${curMonthObj.lateFeePerDay} บาท/วัน สูงสุด ${curMonthObj.lateFeeMax} บาท)`
+          : "")
+      : "";
+
   const lines = [
     `📢 แจ้งเตือนค่าสาขา CPE33 ประจำ${monthLabel}`,
     amount ? `ยอดค้างชำระ ${amount} นิสิตที่ยังไม่ได้ส่งสลิป:` : `นิสิตที่ยังไม่ได้ส่งสลิป:`,
-    ...unpaidUsers.map((u) => `- ${u.nuid} (${u.name})`),
+    ...(dueHint ? [dueHint] : []),
+    ...unpaidUsers.map((u) => `- ${u.nuid} (${u.name})${u.lateFee > 0 ? ` [ค้าง ${u.totalDue}฿ รวมปรับ ${u.lateFee}฿]` : ""}`),
     ``,
     `ชำระได้ที่: ${siteUrl}/logined/`
   ];

@@ -106,10 +106,23 @@
       </div>
     </div>
 
+    <!-- Total Debt Summary Banner -->
+    <div class="card debt-summary-card" id="debtSummaryCard" style="display:none;">
+      <div class="debt-summary-left">
+        <div class="debt-summary-label" id="debtSummaryTitle">สรุปยอดค้างชำระ</div>
+        <div class="debt-summary-sub" id="debtSummarySub"></div>
+      </div>
+      <div class="debt-summary-right">
+        <div class="debt-summary-amount" id="debtSummaryAmount">0.00 บาท</div>
+        <button type="button" class="btn-pay-all-quick" id="payAllQuickBtn" style="display:none;">จ่ายเหมาทั้งหมด →</button>
+      </div>
+    </div>
+
     <!-- Monthly dues: one row per month an admin has created, with
          this student's own status for it. -->
     <div class="card months-card">
       <h2>ค่าใช้จ่ายรายเดือน (Monthly dues)</h2>
+      <div class="rejected-alert-banner" id="rejectedAlertBanner" style="display:none;" role="alert"></div>
       <p class="hint" id="monthsHint">กำลังโหลดรายเดือน...</p>
       <div id="monthsList" class="months-list"></div>
     </div>
@@ -164,16 +177,23 @@
           <span>ยอดเงินที่ระบุในสลิปนี้:</span>
           <strong id="summaryPayAmount" class="summary-amount">0.00 บาท</strong>
         </div>
+        <div class="summary-row summary-sub summary-late" id="summaryLateFeeRow" style="display:none;">
+          <span>รวมค่าปรับล่าช้า (ในยอดนี้):</span>
+          <span id="summaryLateFeeAmount">+0.00 บาท</span>
+        </div>
         <div class="summary-row summary-sub" id="summaryRemainingRow">
           <span>ยอดคงเหลือค้างชำระหลังอนุมัติ:</span>
           <span id="summaryRemainingAmount">0.00 บาท</span>
         </div>
       </div>
 
-      <div class="upload-row">
-        <label for="fileInput" class="btn-choose">Choose File</label>
-        <input type="file" id="fileInput" class="file-input" accept="image/*" disabled>
-        <span class="file-name" id="fileName">ยังไม่ได้เลือกไฟล์</span>
+      <div class="slip-dropzone" id="slipDropZone">
+        <div class="upload-row">
+          <label for="fileInput" class="btn-choose">Choose File</label>
+          <input type="file" id="fileInput" class="file-input" accept="image/*" disabled>
+          <span class="file-name" id="fileName">ยังไม่ได้เลือกไฟล์</span>
+        </div>
+        <div class="dropzone-hint">ลากวางรูปสลิป, กดปุ่ม Choose File หรือวางจากคลิปบอร์ด (Ctrl+V)</div>
       </div>
 
       <div class="preview-wrap" id="previewWrap">

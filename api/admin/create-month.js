@@ -1,7 +1,14 @@
 const admin = require("firebase-admin");
 const { checkIsAdmin } = require("../_lib/admins");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
-const { monthIdOf, labelOf, updateMonthsPaidCounts } = require("../_lib/months");
+const {
+  monthIdOf,
+  labelOf,
+  lastDayOfMonth,
+  isValidDueDate,
+  computeMonthLedger,
+  updateMonthsPaidCounts
+} = require("../_lib/months");
 const { writeAuditLog } = require("../_lib/audit");
 
 /* ------------------------------------------------------------
@@ -61,7 +68,7 @@ module.exports = async function handler(request, response) {
       return;
     }
 
-    const { action, year, month, amount, monthId: reqMonthId } = request.body || {};
+    const { action, year, month, amount, dueDate, lateFeePerDay, lateFeeMax, monthId: reqMonthId } = request.body || {};
 
     const db = admin.firestore();
 
@@ -95,16 +102,64 @@ module.exports = async function handler(request, response) {
       return;
     }
 
+    if (dueDate !== undefined && dueDate !== null && dueDate !== "" && !isValidDueDate(dueDate)) {
+      response.status(400).json({ error: "Invalid dueDate (expected YYYY-MM-DD)" });
+      return;
+    }
+
+    const hasRateInput = lateFeePerDay !== undefined && lateFeePerDay !== null && lateFeePerDay !== "";
+    if (hasRateInput) {
+      const r = Number(lateFeePerDay);
+      if (!Number.isFinite(r) || r < 0 || r > 1000) {
+        response.status(400).json({ error: "Invalid lateFeePerDay" });
+        return;
+      }
+    }
+
+    const hasMaxInput = lateFeeMax !== undefined && lateFeeMax !== null && lateFeeMax !== "";
+    if (hasMaxInput) {
+      const mx = Number(lateFeeMax);
+      if (!Number.isFinite(mx) || mx < 0 || mx > 10_000) {
+        response.status(400).json({ error: "Invalid lateFeeMax" });
+        return;
+      }
+    }
+
     const monthId = monthIdOf(yearNum, monthNum);
     const monthRef = db.collection("months").doc(monthId);
     const existing = await monthRef.get();
+    const existingData = existing.exists ? (existing.data() || {}) : {};
+
+    let finalDueDate;
+    if (!existing.exists) {
+      finalDueDate = dueDate === "" || dueDate === null ? null : (dueDate || lastDayOfMonth(yearNum, monthNum));
+    } else if (dueDate === undefined) {
+      finalDueDate = existingData.dueDate || null;
+    } else {
+      finalDueDate = dueDate === "" || dueDate === null ? null : dueDate;
+    }
+
+    const finalRate = !existing.exists
+      ? (hasRateInput ? Number(lateFeePerDay) : 1)
+      : (hasRateInput ? Number(lateFeePerDay) : (Number(existingData.lateFeePerDay) || 0));
+
+    const finalMax = !existing.exists
+      ? (hasMaxInput ? Number(lateFeeMax) : 5)
+      : (hasMaxInput ? Number(lateFeeMax) : (Number(existingData.lateFeeMax) || 0));
+
+    const updatedMonthDef = {
+      year: yearNum,
+      month: monthNum,
+      amount: amountNum,
+      label: labelOf(yearNum, monthNum),
+      dueDate: finalDueDate,
+      lateFeePerDay: finalRate,
+      lateFeeMax: finalMax
+    };
 
     await monthRef.set(
       {
-        year: yearNum,
-        month: monthNum,
-        amount: amountNum,
-        label: labelOf(yearNum, monthNum),
+        ...updatedMonthDef,
         ...(existing.exists
           ? { updatedBy: email, updatedAt: admin.firestore.FieldValue.serverTimestamp() }
           : { createdBy: email, createdAt: admin.firestore.FieldValue.serverTimestamp() })
@@ -112,7 +167,7 @@ module.exports = async function handler(request, response) {
       { merge: true }
     );
 
-    // If month price was updated, update existing student records for this month
+    // If month price or policy was updated, update existing student records for this month
     if (existing.exists) {
       const userMonthsSnap = await db.collectionGroup("months").get();
       let batch = db.batch();
@@ -123,16 +178,19 @@ module.exports = async function handler(request, response) {
         if (docSnap.id === monthId) {
           const data = docSnap.data();
           const mPaid = typeof data.paidAmount === "number" ? data.paidAmount : (data.paid ? (data.targetAmount || data.amount || 0) : 0);
-          const newRemaining = Math.max(0, amountNum - mPaid);
-          const isPaid = mPaid >= amountNum && amountNum > 0;
+          const ledger = computeMonthLedger(updatedMonthDef, {
+            ...data,
+            targetAmount: amountNum,
+            paid: data.paid === true && mPaid >= amountNum + (Number(data.lateFee) || 0)
+          });
 
           batch.set(
             docSnap.ref,
             {
               targetAmount: amountNum,
               paidAmount: mPaid,
-              remainingBalance: newRemaining,
-              paid: isPaid
+              remainingBalance: ledger.remainingBalance,
+              paid: ledger.paid
             },
             { merge: true }
           );
@@ -157,7 +215,10 @@ module.exports = async function handler(request, response) {
       monthId,
       year: yearNum,
       month: monthNum,
-      amount: amountNum
+      amount: amountNum,
+      dueDate: finalDueDate,
+      lateFeePerDay: finalRate,
+      lateFeeMax: finalMax
     });
 
     response.status(200).json({ ok: true, monthId });

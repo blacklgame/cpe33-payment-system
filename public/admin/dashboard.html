@@ -59,6 +59,9 @@
           <button type="button" id="exportCsvBtn" class="btn-admin-action btn-export">
             📥 Export CSV
           </button>
+          <button type="button" id="exportMatrixCsvBtn" class="btn-admin-action btn-export" title="ส่งออกตารางสรุปรวมทุกเดือน">
+            📊 Matrix CSV
+          </button>
         </div>
       </div>
     </div>
@@ -189,6 +192,58 @@
 
   <div id="adminToast" class="admin-toast" role="status" aria-live="polite"></div>
 
+  <!-- ── Native Dialog: Reject Slip Reason ── -->
+  <dialog id="rejectReasonDialog" class="native-dialog reject-dialog" closedby="any" aria-labelledby="rejectDialogTitle">
+    <div class="dialog-header">
+      <h1 id="rejectDialogTitle" class="dialog-title">❌ ปฏิเสธสลิป</h1>
+      <button type="button" id="rejectDialogCloseX" class="fast-review-close" aria-label="ปิด">✕</button>
+    </div>
+    <p id="rejectDialogSub" class="dialog-sub"></p>
+    <div class="reject-chips" id="rejectChips">
+      <button type="button" class="reject-chip" data-reason="ยอดเงินไม่ตรง">ยอดเงินไม่ตรง</button>
+      <button type="button" class="reject-chip" data-reason="รูปสลิปไม่ชัด / เบลอ">รูปสลิปไม่ชัด / เบลอ</button>
+      <button type="button" class="reject-chip" data-reason="สลิปซ้ำ">สลิปซ้ำ</button>
+      <button type="button" class="reject-chip" data-reason="โอนผิดบัญชี">โอนผิดบัญชี</button>
+      <button type="button" class="reject-chip" data-reason="ไม่รวมค่าปรับล่าช้า">ไม่รวมค่าปรับล่าช้า</button>
+    </div>
+    <label class="field-label">
+      <span>เหตุผลที่จะแจ้งนิสิต (ไม่บังคับ)</span>
+      <input type="text" id="rejectReasonInput" class="input-field" maxlength="200" placeholder="ระบุเหตุผลเพิ่มเติม...">
+    </label>
+    <form method="dialog" class="dialog-actions">
+      <button type="submit" value="cancel" class="btn-dialog-cancel" autofocus>ยกเลิก</button>
+      <button type="submit" value="confirm" class="btn-dialog-danger">ยืนยันปฏิเสธสลิป</button>
+    </form>
+  </dialog>
+
+  <!-- ── Native Dialog: Student Detail Drawer ── -->
+  <dialog id="studentDetailDialog" class="native-dialog student-drawer" closedby="any" aria-labelledby="sdTitle">
+    <div class="sd-header">
+      <div class="sd-header-info">
+        <h1 id="sdTitle" class="dialog-title">รายละเอียดนิสิต</h1>
+        <div id="sdSubtitle" class="sd-subtitle"></div>
+      </div>
+      <form method="dialog">
+        <button type="submit" value="close" class="fast-review-close" aria-label="ปิด" autofocus>✕</button>
+      </form>
+    </div>
+    <div class="sd-summary-grid">
+      <div class="sd-stat-tile">
+        <span class="sd-stat-label">ชำระแล้วรวม</span>
+        <strong class="sd-stat-val is-paid" id="sdTotalPaid">฿0</strong>
+      </div>
+      <div class="sd-stat-tile">
+        <span class="sd-stat-label">ค้างชำระรวม</span>
+        <strong class="sd-stat-val is-unpaid" id="sdTotalRemaining">฿0</strong>
+      </div>
+      <div class="sd-stat-tile">
+        <span class="sd-stat-label">ครบแล้ว</span>
+        <strong class="sd-stat-val" id="sdPaidMonths">0/0</strong>
+      </div>
+    </div>
+    <div id="sdMonthsList" class="sd-months-list"></div>
+  </dialog>
+
   <!-- ── Modal: Fast Slip Review Modal ── -->
   <div class="modal-overlay" id="fastReviewModal" role="dialog" aria-modal="true" aria-labelledby="fastReviewTitle">
     <div class="modal modal-fast-review">
@@ -265,6 +320,10 @@
             <div class="fr-amount-row">
               <span class="fr-amount-label">ยอดเป้าหมายของเดือน:</span>
               <span class="fr-amount-value" id="frTargetAmount">฿ 0.00</span>
+            </div>
+            <div class="fr-amount-row" id="frLateFeeRow" style="display:none;">
+              <span class="fr-amount-label">ค่าปรับล่าช้า (ณ วันส่งสลิป):</span>
+              <span class="fr-amount-value fr-late-val" id="frLateFee">+฿ 0.00</span>
             </div>
             <div class="fr-amount-row" id="frAlreadyPaidRow" style="display:none;">
               <span class="fr-amount-label">ชำระแล้วก่อนหน้า / คงเหลือ:</span>

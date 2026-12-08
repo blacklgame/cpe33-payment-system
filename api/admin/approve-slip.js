@@ -2,7 +2,7 @@ const admin = require("firebase-admin");
 const { checkIsAdmin } = require("../_lib/admins");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
 const { isValidNuid } = require("../_lib/validate");
-const { isValidMonthId, updateMonthsPaidCounts } = require("../_lib/months");
+const { isValidMonthId, computeMonthLedger, updateMonthsPaidCounts } = require("../_lib/months");
 const { writeAuditLog } = require("../_lib/audit");
 
 /* ------------------------------------------------------------
@@ -111,6 +111,10 @@ module.exports = async function handler(request, response) {
         // Use the admin-verified amount — NOT the student-declared slipData.amountPaid.
         // slipData.amountPaid is kept as a display-only/audit field.
         let fundsToAllocate = verifiedAmount;
+        const slipSubmittedMs =
+          slipData.submittedAt && typeof slipData.submittedAt.toMillis === "function"
+            ? slipData.submittedAt.toMillis()
+            : Date.now();
 
         const monthsSnap = await transaction.get(db.collection("months"));
         const allMonths = monthsSnap.docs
@@ -138,9 +142,10 @@ module.exports = async function handler(request, response) {
         for (const mDef of allocationOrder) {
           const mId = mDef.id;
           const mSnap = userMonthsMap[mId] || {};
-          const mTarget = mSnap.targetAmount || mSnap.amount || mDef.amount || 0;
-          const mPaid = mSnap.paidAmount || (mSnap.paid ? mTarget : 0);
-          const mRemaining = Math.max(0, mTarget - mPaid);
+          const ledger = computeMonthLedger(mDef, mSnap, slipSubmittedMs);
+          const mTarget = ledger.baseAmount;
+          const mPaid = ledger.paidAmount;
+          const mRemaining = ledger.remainingBalance;
 
           const mRef = db.collection("payments").doc(nuid).collection("months").doc(mId);
           const updatePayload = {};
@@ -148,8 +153,8 @@ module.exports = async function handler(request, response) {
           if (mRemaining > 0 && fundsToAllocate > 0) {
             const allocated = Math.min(fundsToAllocate, mRemaining);
             const newPaidAmount = mPaid + allocated;
-            const newRemaining = Math.max(0, mTarget - newPaidAmount);
-            const isPaid = newPaidAmount >= mTarget && mTarget > 0;
+            const newRemaining = Math.max(0, ledger.totalDue - newPaidAmount);
+            const isPaid = newPaidAmount >= ledger.totalDue && ledger.totalDue > 0;
 
             fundsToAllocate -= allocated;
             allocations[mId] = allocated;
@@ -158,6 +163,10 @@ module.exports = async function handler(request, response) {
             updatePayload.paidAmount = newPaidAmount;
             updatePayload.remainingBalance = newRemaining;
             updatePayload.paid = isPaid;
+            if (isPaid) {
+              updatePayload.lateFee = ledger.lateFee;
+              updatePayload.daysLate = ledger.daysLate;
+            }
           }
 
           if (mRef.path === targetMonthRef.path) {
@@ -166,6 +175,9 @@ module.exports = async function handler(request, response) {
             updatePayload.approvedAt = admin.firestore.FieldValue.serverTimestamp();
             updatePayload.allocations = allocations;
             updatePayload.verifiedAmount = verifiedAmount; // admin-confirmed amount (audit trail)
+            updatePayload.rejectReason = admin.firestore.FieldValue.delete();
+            updatePayload.rejectedBy = admin.firestore.FieldValue.delete();
+            updatePayload.rejectedAt = admin.firestore.FieldValue.delete();
             targetMonthUpdated = true;
           }
 
@@ -187,7 +199,10 @@ module.exports = async function handler(request, response) {
               approvedBy: email,
               approvedAt: admin.firestore.FieldValue.serverTimestamp(),
               allocations,
-              verifiedAmount // admin-confirmed amount (audit trail)
+              verifiedAmount, // admin-confirmed amount (audit trail)
+              rejectReason: admin.firestore.FieldValue.delete(),
+              rejectedBy: admin.firestore.FieldValue.delete(),
+              rejectedAt: admin.firestore.FieldValue.delete()
             },
             { merge: true }
           );
