@@ -8,14 +8,10 @@
    adding/removing admins instantly without changing environment
    variables or redeploying code.
 
-   Fallback 1: ADMIN_EMAILS env var (comma-separated, e.g. "a@nu.ac.th,b@nu.ac.th"),
+   Fallback: ADMIN_EMAILS env var (comma-separated, e.g. "a@nu.ac.th,b@nu.ac.th"),
    set in Vercel -> Project -> Settings -> Environment Variables.
-
-   Fallback 2: config/admin-emails.json if ADMIN_EMAILS isn't set,
-   so local dev / a fresh clone still works without extra setup.
 ------------------------------------------------------------ */
 const admin = require("firebase-admin");
-const path = require("path");
 
 // Ensure firebase-admin is initialized if credentials are available
 if (!admin.apps.length) {
@@ -82,15 +78,7 @@ async function checkIsAdmin(email) {
     return envEmails.includes(lowerEmail);
   }
 
-  // 3. Fallback to config/admin-emails.json
-  try {
-    // eslint-disable-next-line global-require
-    const fallback = require(path.join(__dirname, "../../config/admin-emails.json"));
-    const fallbackEmails = fallback.map((e) => e.toLowerCase());
-    return fallbackEmails.includes(lowerEmail);
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 module.exports = { checkIsAdmin };

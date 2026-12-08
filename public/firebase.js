@@ -74,4 +74,4 @@ const auth = initializeAuth(app, {
   popupRedirectResolver: browserPopupRedirectResolver
 });
 
-export { app, db, auth };
+export { db, auth };

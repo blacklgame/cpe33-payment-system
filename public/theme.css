@@ -548,7 +548,6 @@ h1 {
 
 /* ---------------- Buttons ---------------- */
 .btn-primary,
-.btn-enter,
 .btn-send,
 .btn-google {
   border: none;
@@ -565,7 +564,6 @@ h1 {
 }
 
 .btn-primary:hover:not(:disabled),
-.btn-enter:hover:not(:disabled),
 .btn-send:hover:not(:disabled),
 .btn-google:hover:not(:disabled) {
   transform: translateY(-1px);
@@ -573,14 +571,12 @@ h1 {
 }
 
 .btn-primary:active:not(:disabled),
-.btn-enter:active:not(:disabled),
 .btn-send:active:not(:disabled),
 .btn-google:active:not(:disabled) {
   transform: scale(0.98);
 }
 
 .btn-primary:disabled,
-.btn-enter:disabled,
 .btn-send:disabled,
 .btn-google:disabled {
   opacity: 0.5;
@@ -591,7 +587,6 @@ h1 {
   color: var(--text-faint);
 }
 
-.btn-secondary,
 .btn-choose {
   background: var(--surface-2);
   color: var(--text);
@@ -606,13 +601,11 @@ h1 {
   white-space: nowrap;
 }
 
-.btn-secondary:hover,
 .btn-choose:hover {
   background: var(--surface-hover);
   border-color: var(--accent);
 }
 
-.btn-secondary:active,
 .btn-choose:active {
   transform: scale(0.98);
 }
@@ -639,12 +632,6 @@ h1 {
   background: var(--surface);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.error-text {
-  color: var(--error-text);
-  font-size: 0.92rem;
-  min-height: 1.2em;
 }
 
 /* ---------------- Cards ---------------- */
@@ -722,7 +709,6 @@ h1 {
   .theme-toggle-btn,
   .year-tab-btn,
   .btn-primary,
-  .btn-secondary,
   .input-field {
     border: 1px solid ButtonText;
   }

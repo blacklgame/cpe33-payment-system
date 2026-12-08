@@ -44,11 +44,5 @@ function clientIp(request) {
   return request.socket?.remoteAddress || "unknown";
 }
 
-// Helper for building composite keys (e.g. prefix + IP + user identifier)
-function compositeKey(prefix, request, extraIdentifier = "") {
-  const ip = clientIp(request);
-  return extraIdentifier ? `${prefix}:${ip}:${extraIdentifier}` : `${prefix}:${ip}`;
-}
-
-module.exports = { rateLimit, clientIp, compositeKey };
+module.exports = { rateLimit, clientIp };
 

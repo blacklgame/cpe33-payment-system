@@ -139,4 +139,4 @@ async function updateMonthsPaidCounts(db) {
   }
 }
 
-module.exports = { isValidMonthId, monthIdOf, labelOf, MONTH_ID_RE, computeBatchProgress, updateMonthsPaidCounts };
+module.exports = { isValidMonthId, monthIdOf, labelOf, computeBatchProgress, updateMonthsPaidCounts };

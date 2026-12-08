@@ -113,7 +113,6 @@ let currentMonthId = null;
 const thaiCollator = new Intl.Collator("th", { numeric: true, sensitivity: "base" });
 const STATUS_SORT_RANK = { pending: 1, partial: 2, unpaid: 3, paid: 4, termination: 5 };
 let currentSortCol = 0;
-let currentSortType = "number";
 let currentSortDir = "ascending";
 
 let toastTimer = null;
@@ -130,44 +129,6 @@ function showToast(message) {
 
 let currentAdminUser = null;
 let everConfirmedAdmin = false;
-
-const ADMIN_SEEN_KEY = "cpe33_admin_seen";
-
-function markAdminSeen() {
-  try {
-    localStorage.setItem(ADMIN_SEEN_KEY, "1");
-  } catch {
-    // Storage unavailable
-  }
-}
-
-function clearAdminSeen() {
-  try {
-    localStorage.removeItem(ADMIN_SEEN_KEY);
-  } catch {
-    // no-op
-  }
-}
-
-function wasAdminSeenBefore() {
-  try {
-    if (localStorage.getItem(ADMIN_SEEN_KEY) === "1") {
-      return true;
-    }
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith("firebase:authUser:")) {
-        const val = localStorage.getItem(key);
-        if (val && val.length > 2) {
-          return true;
-        }
-      }
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
 
 const mainContent = document.getElementById("mainContent");
 
@@ -214,7 +175,6 @@ async function authorizedFetch(url, body) {
 
 function goToLogin() {
   stopAutoRefresh();
-  clearAdminSeen();
   clearActivity();
   window.location.href = "./login.html";
 }
@@ -231,7 +191,6 @@ async function handleAuthState(user) {
 
   if (user && user.email) {
     currentAdminUser = user;
-    markAdminSeen();
     touchActivity();
 
     welcomeMsg.textContent = `Welcome ${user.email}`;
@@ -250,7 +209,6 @@ onAuthStateChanged(auth, handleAuthState);
 logoutLink.addEventListener("click", async (e) => {
   e.preventDefault();
   stopAutoRefresh();
-  clearAdminSeen();
   clearActivity();
   await signOut(auth);
   window.location.href = "./login.html";
@@ -509,7 +467,6 @@ async function loadDashboard() {
         if (body && body.email) rejectedEmail = body.email;
       } catch (_) { /* ignore parse errors */ }
       stopAutoRefresh();
-      clearAdminSeen();
       const params = new URLSearchParams({ error: "forbidden" });
       if (rejectedEmail) params.set("email", rejectedEmail);
       window.location.href = "./login.html?" + params.toString();
@@ -522,7 +479,6 @@ async function loadDashboard() {
 
     // Now that the data loaded successfully, we confirm they are an admin
     everConfirmedAdmin = true;
-    markAdminSeen();
     mainContent.style.display = "flex";
 
     const { users, payments, months, monthlyPayments } = await res.json();
@@ -874,7 +830,6 @@ function sortByHeaderButton(btn, th) {
   const nextDir = th.getAttribute("aria-sort") === "ascending" ? "descending" : "ascending";
 
   currentSortCol = colIdx;
-  currentSortType = th.dataset.type || "text";
   currentSortDir = nextDir;
   updateSortHeaderAria();
 
@@ -1117,9 +1072,6 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
   const tr = document.createElement("tr");
   tr.dataset.nuid = nuid;
   applyRowStatusClass(tr, rowStatus);
-  if (pendingReview) {
-    tr.classList.add("pending-review");
-  }
 
   // 1. Index cell
   const idxTd = document.createElement("td");

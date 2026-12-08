@@ -212,8 +212,6 @@ async function loadEventDetail() {
   try {
     const data = await apiFetch(`/api/admin/events-api?action=get-transactions&eventId=${encodeURIComponent(eventId)}`);
 
-    if (data.error) { location.href = "./login.html"; return; }
-
     // Populate header
     const ev = data.event;
     document.title = `${ev.emoji} ${ev.name} — CPE33`;

@@ -169,12 +169,6 @@ async function loadEvents() {
 
     const data = await apiFetch("/api/admin/events-api?action=list");
 
-    // Redirect to login on auth failure
-    if (data.error) {
-      window.location.href = "./login.html";
-      return;
-    }
-
     eventsData = data.events || [];
     monthlyIncomeTotal = Number(data.monthlyIncomeTotal) || 0;
     monthlyPaidCount = Number(data.monthlyPaidCount) || 0;

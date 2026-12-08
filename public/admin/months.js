@@ -48,32 +48,7 @@ monthSelect.value = String(now.getMonth() + 1);
 let currentAdminUser = null;
 let everConfirmedAdmin = false;
 
-const ADMIN_SEEN_KEY = "cpe33_admin_seen";
-
-function markAdminSeen() {
-  try { localStorage.setItem(ADMIN_SEEN_KEY, "1"); } catch { /* no-op */ }
-}
-function clearAdminSeen() {
-  try { localStorage.removeItem(ADMIN_SEEN_KEY); } catch { /* no-op */ }
-}
-function wasAdminSeenBefore() {
-  try {
-    if (localStorage.getItem(ADMIN_SEEN_KEY) === "1") return true;
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith("firebase:authUser:")) {
-        const val = localStorage.getItem(key);
-        if (val && val.length > 2) return true;
-      }
-    }
-  } catch {
-    return false;
-  }
-  return false;
-}
-
 function goToLogin() {
-  clearAdminSeen();
   clearActivity();
   window.location.href = "./login.html";
 }
@@ -90,7 +65,6 @@ async function handleAuthState(user) {
 
   if (user && user.email) {
     currentAdminUser = user;
-    markAdminSeen();
     touchActivity();
     welcomeMsg.textContent = `Welcome ${user.email}`;
     mainContent.style.display = "flex";
@@ -107,7 +81,6 @@ onAuthStateChanged(auth, handleAuthState);
 
 logoutLink.addEventListener("click", async (e) => {
   e.preventDefault();
-  clearAdminSeen();
   clearActivity();
   await signOut(auth);
   window.location.href = "./login.html";
@@ -166,7 +139,6 @@ async function loadMonths() {
         const body = await res.json();
         if (body && body.email) rejectedEmail = body.email;
       } catch (_) { /* ignore */ }
-      clearAdminSeen();
       const params = new URLSearchParams({ error: "forbidden" });
       if (rejectedEmail) params.set("email", rejectedEmail);
       window.location.href = "./login.html?" + params.toString();
@@ -175,7 +147,6 @@ async function loadMonths() {
     if (!res.ok) throw new Error("Failed to load months data");
 
     everConfirmedAdmin = true;
-    markAdminSeen();
     mainContent.style.display = "flex";
 
     const { users, payments, months, monthlyPayments } = await res.json();

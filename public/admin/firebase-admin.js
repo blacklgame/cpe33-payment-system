@@ -38,4 +38,4 @@ const auth = initializeAuth(adminApp, {
   popupRedirectResolver: browserPopupRedirectResolver
 });
 
-export { adminApp as app, auth };
+export { auth };

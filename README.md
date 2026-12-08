@@ -4,13 +4,13 @@
 ![Firebase](https://img.shields.io/badge/backend-Firebase-FFCA28?logo=firebase&logoColor=black)
 ![Cloudinary](https://img.shields.io/badge/images-Cloudinary-3448C5?logo=cloudinary)
 ![Node](https://img.shields.io/badge/runtime-Node.js-339933?logo=node.js&logoColor=white)
-![Vercel Limits](https://img.shields.io/badge/Vercel%20Functions-11%2F12-brightgreen)
+![Vercel Limits](https://img.shields.io/badge/Vercel%20Functions-10%2F12-brightgreen)
 
 A modern, high-security **Class Dues (ค่าสาขา) Ledger & Event Treasury System** built for **CPE33** computer engineering students at Naresuan University.
 
 The system features a **Modern Dark & White Dual-Theme UI** (with 1-click theme switching and zero-FOUC persistence), flexible student payment modes (Full, Installment, Multi-Month Payoff), live cohort completion tracking, redesigned **Event Treasury Analytics Charts**, a **Fast-Approval Slip Review Engine**, multi-receipt lightbox viewing, and immutable server-side audit logging.
 
-Built for maximum efficiency on **Vercel** (strictly 11 Serverless Functions under the 12-function Hobby limit), **Firebase** (Auth + Firestore), and **Cloudinary** (Signed Image Storage).
+Built for maximum efficiency on **Vercel** (strictly 10 Serverless Functions under the 12-function Hobby limit), **Firebase** (Auth + Firestore), and **Cloudinary** (Signed Image Storage).
 
 ---
 
@@ -58,7 +58,7 @@ Built for maximum efficiency on **Vercel** (strictly 11 Serverless Functions und
 - **📥 Client-Side CSV Export**: Instant UTF-8 BOM CSV exports on both the Admin Dashboard and Event Detail page.
 
 ### ⚡ 7. Vercel Serverless Architecture
-- Strictly optimized to **11 Serverless Functions** (safely below Vercel's 12-function Hobby tier threshold).
+- Strictly optimized to **10 Serverless Functions** (safely below Vercel's 12-function Hobby tier threshold).
 
 ---
 
@@ -129,11 +129,11 @@ Built for maximum efficiency on **Vercel** (strictly 11 Serverless Functions und
                                  │ /api/*
                                  ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│            Vercel Serverless Functions (Node.js - 11/12)        │
+│            Vercel Serverless Functions (Node.js - 10/12)        │
 │                                                                 │
 │  - submit-slip.js      - sign-upload.js      - mint-session.js │
 │  - approve-slip.js     - delete-slip.js     - list-data.js    │
-│  - create-month.js     - set-status.js      - check-admin.js  │
+│  - create-month.js     - set-status.js                          │
 │  - events-api.js       - events/list.js                         │
 └────────────────┬────────────────────────────────┬───────────────┘
                  │                                │
@@ -157,10 +157,9 @@ All endpoints reside in `/api` and strictly comply with Vercel serverless bounds
 | `/api/submit-slip` | `POST` | Student | Submits pending slip with `paymentMode` (`full`, `installment`, `all`) & `amountPaid` |
 | `/api/admin/approve-slip` | `POST` | Admin | Approves slip using admin-verified amount and executes **Auto-Cascading Fund Allocation** across months |
 | `/api/admin/delete-slip` | `POST` | Admin | Deletes Cloudinary slip and precisely reverses multi-month allocations |
-| `/api/admin/list-data` | `POST` | Admin | Fetches roster, billing months, per-student monthly ledgers, and audit logs |
+| `/api/admin/list-data` | `POST` | Admin | Fetches roster, billing months, and per-student monthly ledgers |
 | `/api/admin/set-status` | `POST` | Admin | Overrides student status (`normal`, `partial`, `unpaid`, `termination`) scoped to selected month or `ALL` |
 | `/api/admin/create-month` | `POST` | Admin | Creates, updates, or deletes a billing month definition |
-| `/api/admin/check-admin` | `POST` | Admin | Verifies if authenticated email is in approved admin list |
 | `/api/admin/events-api` | `GET`/`POST`/`PUT`/`DELETE` | Admin | Manages events, transactions, signed upload tickets, and receipt attachments |
 | `/api/events/list` | `GET` | Authenticated | Returns event treasury summaries (`default`) or live cohort payment progress (`?action=batch-progress`) |
 

@@ -72,23 +72,6 @@ module.exports = async function handler(request, response) {
 
     const db = admin.firestore();
 
-    const action = request.query?.action || request.body?.action;
-    if (action === "audit-log") {
-      const snap = await db.collection("auditLog").orderBy("createdAt", "desc").limit(100).get();
-      const logs = snap.docs.map((doc) => {
-        const data = doc.data();
-        return {
-          id: doc.id,
-          action: data.action || "",
-          actor: data.actor || "",
-          details: data.details || {},
-          createdAt: data.createdAt ? data.createdAt.toDate().toISOString() : null
-        };
-      });
-      response.status(200).json({ logs });
-      return;
-    }
-
     const [usersSnap, paymentsSnap, monthsSnap, monthlySnap] = await Promise.all([
       db.collection("users").get(),
       db.collection("payments").get(),
