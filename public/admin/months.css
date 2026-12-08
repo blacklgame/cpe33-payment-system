@@ -193,6 +193,20 @@
   color: var(--text-dim);
 }
 
+.month-card-creator {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.month-creator-line.is-muted {
+  color: var(--text-faint);
+}
+
 .month-card-actions {
   display: flex;
   align-items: center;

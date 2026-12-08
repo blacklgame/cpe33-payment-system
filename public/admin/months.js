@@ -116,6 +116,7 @@ let loadedUsers = [];
 let loadedMonths = [];
 let loadedMonthlyPayments = {};
 let loadedTerminatedNuids = new Set();
+let userNameByEmail = new Map();
 let selectedAdminYearFilter = null;
 let monthSearchQuery = "";
 
@@ -257,6 +258,12 @@ async function loadMonths(forceFresh = false) {
       (payments || []).filter((p) => p && p.studentStatus === "termination").map((p) => p.id)
     );
     loadedUsers = (users || []).filter((u) => !loadedTerminatedNuids.has(u.id));
+    userNameByEmail = new Map();
+    (users || []).forEach((u) => {
+      if (u && u.email && u.name) {
+        userNameByEmail.set(String(u.email).trim().toLowerCase(), u.name);
+      }
+    });
     loadedMonths = months || [];
     loadedMonthlyPayments = monthlyPayments || {};
 
@@ -401,7 +408,7 @@ function renderMonthsView() {
     const mYr = String(m.year || m.id.split("-")[0]);
     if (selectedAdminYearFilter !== "all" && mYr !== selectedAdminYearFilter) return false;
     if (tokens.length === 0) return true;
-    const haystack = `${m.label || ""} ${m.id} ${mYr}`.toLowerCase();
+    const haystack = `${m.label || ""} ${m.id} ${mYr} ${m.createdBy || ""} ${m.createdByName || ""} ${m.updatedBy || ""} ${m.updatedByName || ""}`.toLowerCase();
     return tokens.every((t) => haystack.includes(t));
   });
 
@@ -422,6 +429,18 @@ function renderMonthsView() {
   });
 }
 
+function formatAdminActor(email, storedName) {
+  if (!email) return null;
+  const cleanEmail = String(email).trim();
+  const displayName = (storedName && String(storedName).trim())
+    || userNameByEmail.get(cleanEmail.toLowerCase())
+    || "";
+  if (displayName && displayName.toLowerCase() !== cleanEmail.toLowerCase()) {
+    return `${displayName} (${cleanEmail})`;
+  }
+  return cleanEmail;
+}
+
 function buildMonthCard(m, stats) {
   const card = document.createElement("div");
   card.className = `month-card ${stats.pct >= 100 && stats.activeCount > 0 ? "is-complete" : ""}`;
@@ -435,6 +454,25 @@ function buildMonthCard(m, stats) {
     policyHtml = `<span class="policy-pill policy-pill-muted">📅 ครบกำหนด ${escapeHtml(formatThaiDate(m.dueDate) || m.dueDate)} · ไม่มีค่าปรับ</span>`;
   } else {
     policyHtml = `<span class="policy-pill policy-pill-muted">ไม่มีค่าปรับล่าช้า</span>`;
+  }
+
+  const creatorText = formatAdminActor(m.createdBy, m.createdByName);
+  const createdDate = m.createdAt ? formatThaiDate(m.createdAt) : "";
+  const updaterText = formatAdminActor(m.updatedBy, m.updatedByName);
+  const updatedDate = m.updatedAt ? formatThaiDate(m.updatedAt) : "";
+
+  const creatorLines = [];
+  if (creatorText) {
+    creatorLines.push(
+      `<span class="month-creator-line">👤 สร้างโดย: ${escapeHtml(creatorText)}${createdDate ? ` · ${escapeHtml(createdDate)}` : ""}</span>`
+    );
+  } else {
+    creatorLines.push(`<span class="month-creator-line is-muted">👤 สร้างโดย: ไม่ระบุ</span>`);
+  }
+  if (updaterText) {
+    creatorLines.push(
+      `<span class="month-creator-line">✏️ แก้ไขล่าสุด: ${escapeHtml(updaterText)}${updatedDate ? ` · ${escapeHtml(updatedDate)}` : ""}</span>`
+    );
   }
 
   card.innerHTML = `
@@ -472,6 +510,7 @@ function buildMonthCard(m, stats) {
     </div>
 
     <div class="month-card-policy">${policyHtml}</div>
+    <div class="month-card-creator">${creatorLines.join("")}</div>
   `;
 
   const actions = document.createElement("div");

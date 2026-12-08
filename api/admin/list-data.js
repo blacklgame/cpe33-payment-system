@@ -102,7 +102,15 @@ module.exports = async function handler(request, response) {
     });
 
     const months = monthsSnap.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
+      .map((d) => {
+        const data = d.data() || {};
+        return {
+          id: d.id,
+          ...data,
+          createdAt: data.createdAt && typeof data.createdAt.toDate === "function" ? data.createdAt.toDate().toISOString() : (typeof data.createdAt === "string" ? data.createdAt : null),
+          updatedAt: data.updatedAt && typeof data.updatedAt.toDate === "function" ? data.updatedAt.toDate().toISOString() : (typeof data.updatedAt === "string" ? data.updatedAt : null)
+        };
+      })
       .sort((a, b) => b.id.localeCompare(a.id));
 
     const monthlyPayments = {};

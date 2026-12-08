@@ -60,6 +60,7 @@ module.exports = async function handler(request, response) {
 
     const decoded = await admin.auth().verifyIdToken(idToken);
     const email = (decoded.email || "").toLowerCase();
+    const adminName = typeof decoded.name === "string" && decoded.name.trim() ? decoded.name.trim().slice(0, 120) : null;
     const isGoogle = decoded.firebase && decoded.firebase.sign_in_provider === "google.com";
     const isVerified = !!decoded.email_verified || isGoogle;
 
@@ -162,8 +163,8 @@ module.exports = async function handler(request, response) {
       {
         ...updatedMonthDef,
         ...(existing.exists
-          ? { updatedBy: email, updatedAt: admin.firestore.FieldValue.serverTimestamp() }
-          : { createdBy: email, createdAt: admin.firestore.FieldValue.serverTimestamp() })
+          ? { updatedBy: email, ...(adminName ? { updatedByName: adminName } : {}), updatedAt: admin.firestore.FieldValue.serverTimestamp() }
+          : { createdBy: email, ...(adminName ? { createdByName: adminName } : {}), createdAt: admin.firestore.FieldValue.serverTimestamp() })
       },
       { merge: true }
     );
