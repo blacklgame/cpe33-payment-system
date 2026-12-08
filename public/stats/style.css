@@ -468,3 +468,34 @@ main {
 .month-row-meta-note.is-approved {
   color: var(--ok);
 }
+
+.cohort-announcement {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.5;
+  border: 1px solid;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cohort-announcement.tone-info {
+  background: var(--accent-soft);
+  border-color: color-mix(in oklab, var(--accent) 42%, transparent);
+  color: var(--text);
+}
+
+.cohort-announcement.tone-warn {
+  background: var(--warn-soft);
+  border-color: color-mix(in oklab, var(--warn) 45%, transparent);
+  color: var(--warn);
+}
+
+.cohort-announcement.tone-ok {
+  background: var(--ok-soft);
+  border-color: color-mix(in oklab, var(--ok) 45%, transparent);
+  color: var(--ok);
+}
+

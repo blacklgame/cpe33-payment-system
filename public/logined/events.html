@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="manifest" href="../manifest.json">
+  <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <script src="../theme-init.js"></script>
   <script defer src="/_vercel/insights/script.js"></script>
   <title>คลังเงินกิจกรรม — CPE33</title>
@@ -33,8 +36,15 @@
   <script src="../nav-toggle.js"></script>
 
   <main id="mainContent" style="display:none;">
-    <h1>💰 คลังเงินกิจกรรม</h1>
-    <p class="page-subtitle" style="margin-bottom:8px;">รายรับ-รายจ่ายของกิจกรรมที่ CPE33 จัดขึ้น</p>
+    <div class="member-events-head">
+      <div>
+        <h1>💰 คลังเงินกิจกรรม</h1>
+        <p class="page-subtitle" style="margin-bottom:8px;">รายรับ-รายจ่ายของกิจกรรมที่ CPE33 จัดขึ้น</p>
+      </div>
+      <button type="button" class="btn-print-report" id="printReportBtn" title="พิมพ์รายงานสรุปการเงิน หรือบันทึกเป็น PDF">
+        🖨️ พิมพ์รายงาน / PDF
+      </button>
+    </div>
 
     <p id="loadingText" style="opacity:0.7;">กำลังโหลดข้อมูล...</p>
 

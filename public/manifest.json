@@ -1,0 +1,18 @@
+{
+  "name": "CPE33 Payment & Treasury System",
+  "short_name": "CPE33 Pay",
+  "description": "ระบบเก็บเงินค่าสาขาและคลังเงินกิจกรรม CPE33 มหาวิทยาลัยนเรศวร",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#4f46e5",
+  "background_color": "#0b1020",
+  "icons": [
+    {
+      "src": "/assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ const {
   lastDayOfMonth,
   isValidDueDate,
   computeMonthLedger,
-  updateMonthsPaidCounts
+  markStatsCacheStale
 } = require("../_lib/months");
 const { writeAuditLog } = require("../_lib/audit");
 
@@ -81,6 +81,7 @@ module.exports = async function handler(request, response) {
 
       await db.collection("months").doc(targetMonthId).delete();
       await writeAuditLog(db, "delete_month", email, { monthId: targetMonthId });
+      await markStatsCacheStale(db);
       response.status(200).json({ ok: true });
       return;
     }
@@ -207,9 +208,9 @@ module.exports = async function handler(request, response) {
       if (batchCount > 0) {
         await batch.commit();
       }
-
-      await updateMonthsPaidCounts(db);
     }
+
+    await markStatsCacheStale(db);
 
     await writeAuditLog(db, existing.exists ? "update_month" : "create_month", email, {
       monthId,

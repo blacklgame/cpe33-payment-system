@@ -21,6 +21,7 @@ const sectionHeader   = document.getElementById("sectionHeader");
 const eventsGrid      = document.getElementById("eventsGrid");
 const logoutLink      = document.getElementById("logoutLink");
 const createEventBtn  = document.getElementById("createEventBtn");
+const printReportBtn  = document.getElementById("printReportBtn");
 
 // KPI & Chart DOM refs
 const grandIncome      = document.getElementById("grandIncome");
@@ -95,6 +96,10 @@ logoutLink.addEventListener("click", async (e) => {
   clearActivity();
   await signOut(auth);
   window.location.href = "./login.html";
+});
+
+printReportBtn?.addEventListener("click", () => {
+  window.print();
 });
 
 // ── Helpers ───────────────────────────────────────────────────

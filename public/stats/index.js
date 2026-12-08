@@ -91,8 +91,72 @@ if (!raw) {
   const detailRemaining = document.getElementById("detailRemaining");
   const detailStudentStatus = document.getElementById("detailStudentStatus");
   const rejectedAlertBanner = document.getElementById("rejectedAlertBanner");
+  const cohortAnnouncementBanner = document.getElementById("cohortAnnouncementBanner");
   const monthsHint = document.getElementById("monthsHint");
   const monthsList = document.getElementById("monthsList");
+
+  const ANNOUNCEMENT_CACHE_KEY = "cpe33_announcement_cache";
+  const ANNOUNCEMENT_CACHE_TTL_MS = 5 * 60_000;
+  const MONTHS_CACHE_KEY = "cpe33_months_cache";
+  const MONTHS_CACHE_TTL_MS = 5 * 60_000;
+  const BATCH_PROGRESS_CACHE_KEY = "cpe33_batch_progress_cache";
+  const BATCH_PROGRESS_CACHE_TTL_MS = 2 * 60_000;
+
+  function readSessionCache(key) {
+    try {
+      const rawCached = sessionStorage.getItem(key);
+      if (!rawCached) return null;
+      const parsed = JSON.parse(rawCached);
+      if (!parsed || parsed.expiresAt <= Date.now()) return null;
+      return parsed.data;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeSessionCache(key, data, ttlMs) {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({
+        expiresAt: Date.now() + ttlMs,
+        data
+      }));
+    } catch (_) {}
+  }
+
+  function renderCohortAnnouncement(ann) {
+    if (!cohortAnnouncementBanner) return;
+    if (!ann || !ann.enabled || !ann.message) {
+      cohortAnnouncementBanner.style.display = "none";
+      cohortAnnouncementBanner.textContent = "";
+      return;
+    }
+    const tone = ["info", "warn", "ok"].includes(ann.tone) ? ann.tone : "info";
+    cohortAnnouncementBanner.className = `cohort-announcement tone-${tone}`;
+    cohortAnnouncementBanner.textContent = ann.message;
+    cohortAnnouncementBanner.style.display = "block";
+  }
+
+  async function loadCohortAnnouncement() {
+    if (!cohortAnnouncementBanner) return;
+    const cached = readSessionCache(ANNOUNCEMENT_CACHE_KEY);
+    if (cached !== null) {
+      renderCohortAnnouncement(cached);
+      return;
+    }
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) return;
+      const token = await currentUser.getIdToken();
+      const res = await fetch("/api/events/list?action=announcement", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const ann = data?.announcement || null;
+      writeSessionCache(ANNOUNCEMENT_CACHE_KEY, ann || {}, ANNOUNCEMENT_CACHE_TTL_MS);
+      renderCohortAnnouncement(ann);
+    } catch (_) {}
+  }
 
   function getLedgerInfo(m, record) {
     return computeMonthLedger(m, record);
@@ -108,22 +172,30 @@ if (!raw) {
   }
 
   function loadStatsData() {
+    const cachedMonths = readSessionCache(MONTHS_CACHE_KEY);
     ensureSignedInAsNuid(user.id)
-      .then(() =>
-        Promise.all([
+      .then(() => {
+        loadCohortAnnouncement();
+        return Promise.all([
           getDoc(doc(db, "payments", user.id)),
-          getDocs(collection(db, "months")),
+          Array.isArray(cachedMonths) ? Promise.resolve(null) : getDocs(collection(db, "months")),
           getDocs(collection(db, "payments", user.id, "months")),
           fetchLiveBatchProgress()
-        ])
-      )
+        ]);
+      })
       .then(([paymentSnap, monthsSnap, monthlySnap, liveBatchMonths]) => {
         const payment = paymentSnap.exists() ? paymentSnap.data() : null;
         const override = payment && payment.studentStatus === "termination" ? "termination" : null;
 
-        const months = monthsSnap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
-          .sort((a, b) => b.id.localeCompare(a.id));
+        let months;
+        if (Array.isArray(cachedMonths)) {
+          months = cachedMonths.slice().sort((a, b) => b.id.localeCompare(a.id));
+        } else {
+          months = monthsSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => b.id.localeCompare(a.id));
+          writeSessionCache(MONTHS_CACHE_KEY, months, MONTHS_CACHE_TTL_MS);
+        }
 
         const statusByMonth = {};
         monthlySnap.docs.forEach((d) => {
@@ -232,6 +304,8 @@ if (!raw) {
   let selectedBatchMonthId = null;
 
   async function fetchLiveBatchProgress() {
+    const cached = readSessionCache(BATCH_PROGRESS_CACHE_KEY);
+    if (Array.isArray(cached)) return cached;
     try {
       const currentUser = auth.currentUser;
       if (!currentUser) return null;
@@ -247,7 +321,9 @@ if (!raw) {
       }
       if (!res.ok) return null;
       const data = await res.json().catch(() => null);
-      return data && Array.isArray(data.months) ? data.months : null;
+      const result = data && Array.isArray(data.months) ? data.months : null;
+      if (result) writeSessionCache(BATCH_PROGRESS_CACHE_KEY, result, BATCH_PROGRESS_CACHE_TTL_MS);
+      return result;
     } catch (_) {
       return null;
     }

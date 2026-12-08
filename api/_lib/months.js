@@ -214,6 +214,18 @@ async function computeBatchProgress(db) {
   return { allMonthsSnap, months, totalUsers };
 }
 
+// Marks the persistent cohort stats & events caches as stale with a single write (0 reads).
+async function markStatsCacheStale(db) {
+  try {
+    await db.collection("settings").doc("statsMeta").set(
+      { dirtyAt: Date.now() },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn("markStatsCacheStale failed (non-fatal):", err.message);
+  }
+}
+
 // Recomputes paidCount and totalUsers on every /months/{id} doc.
 // Best-effort: swallows errors so aggregate failures never fail the primary action.
 async function updateMonthsPaidCounts(db) {
@@ -255,5 +267,6 @@ module.exports = {
   monthIdOf,
   labelOf,
   computeBatchProgress,
-  updateMonthsPaidCounts
+  updateMonthsPaidCounts,
+  markStatsCacheStale
 };

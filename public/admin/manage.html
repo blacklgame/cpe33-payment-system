@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#4f46e5">
+  <script src="../theme-init.js"></script>
+  <script defer src="/_vercel/insights/script.js"></script>
+  <title>Manage System - CPE33 Payment System</title>
+  <link rel="manifest" href="../manifest.json">
+  <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="manage.css">
+</head>
+<body>
+
+  <!-- Navigation Bar -->
+  <header>
+    <div class="brand">
+      <span class="badge">CPE</span>
+      <span class="version">33</span>
+    </div>
+
+    <div class="welcome-msg" id="welcomeMsg">Welcome</div>
+
+    <button class="nav-toggle" id="navToggle" aria-label="Toggle Menu">☰</button>
+    <nav class="nav-links">
+      <a href="../index.html" class="nav-link">หน้าหลัก</a>
+      <a href="./dashboard.html" class="nav-link">รายชื่อนิสิต</a>
+      <a href="./months.html" class="nav-link">รายเดือน</a>
+      <a href="./events.html" class="nav-link">กิจกรรม</a>
+      <a href="./manage.html" class="nav-link nav-link-active">จัดการระบบ</a>
+      <a href="#" class="nav-link" id="logoutLink">ออกจากระบบ</a>
+    </nav>
+  </header>
+  <script src="../nav-toggle.js"></script>
+
+  <main id="mainContent" class="dashboard-main" style="display:none;">
+    <div class="dash-header">
+      <div class="dash-title-group">
+        <h1>⚙️ จัดการระบบ &amp; ส่งต่องานรุ่น</h1>
+        <p class="dash-subtitle" id="manageSubtitle">จัดการป้ายประกาศ รายชื่อนิสิต และสิทธิ์ผู้ดูแลระบบ CPE33</p>
+      </div>
+      <div class="dash-header-actions">
+        <button type="button" id="refreshManageBtn" class="btn-admin-action btn-export" title="โหลดข้อมูลล่าสุด">
+          🔄 รีเฟรช
+        </button>
+      </div>
+    </div>
+
+    <!-- KPI Strip -->
+    <section class="kpi-strip manage-kpi-strip" aria-label="ภาพรวมระบบ">
+      <div class="kpi-card">
+        <span class="kpi-label">รายชื่อนิสิตในระบบ</span>
+        <span class="kpi-value" id="kpiRosterCount">0</span>
+        <span class="kpi-sub">ใช้ตรวจสอบสิทธิ์เข้าสู่ระบบ @nu.ac.th</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">ผู้ดูแลระบบ (Admins)</span>
+        <span class="kpi-value" id="kpiAdminsCount">0</span>
+        <span class="kpi-sub">เพิ่ม/ถอดเหรัญญิกรุ่นได้โดยไม่ต้องแก้โค้ด</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">สถานะป้ายประกาศ</span>
+        <span class="kpi-value" id="kpiAnnounceStatus">ปิดอยู่</span>
+        <span class="kpi-sub" id="kpiAnnounceSub">แสดงบนหน้าส่งสลิปและเช็กสถานะนิสิต</span>
+      </div>
+    </section>
+
+    <div class="loading" id="loadingText">กำลังโหลดข้อมูลจัดการระบบ...</div>
+
+    <!-- Section 1: Pinned Cohort Announcement -->
+    <section class="manage-card" id="announcementSection" style="display:none;">
+      <div class="manage-card-head">
+        <div>
+          <h2>📣 ป้ายประกาศปักหมุดหน้าเว็บ (Pinned Announcement)</h2>
+          <p class="manage-card-desc">แสดงด้านบนหน้าหลักนิสิต (<code>/logined</code>) และหน้าเช็กสถานะ (<code>/stats</code>) ใช้แจ้งเปลี่ยนเลขบัญชี หรืองดเก็บเงินเดือนพิเศษ</p>
+        </div>
+        <label class="switch-label">
+          <input type="checkbox" id="annEnabled">
+          <span>เปิดแสดงประกาศ</span>
+        </label>
+      </div>
+
+      <form id="announcementForm" class="announce-form">
+        <div class="announce-controls">
+          <div class="field-group">
+            <label for="annTone">รูปแบบสีป้ายประกาศ</label>
+            <select id="annTone">
+              <option value="info">🔵 ข้อมูลทั่วไป (Info)</option>
+              <option value="warn">🟡 แจ้งเตือนสำคัญ / เปลี่ยนบัญชี (Warning)</option>
+              <option value="ok">🟢 ข่าวดี / ปิดยอดเรียบร้อย (Success)</option>
+            </select>
+          </div>
+          <div class="field-group field-grow">
+            <label for="annMessage">ข้อความประกาศ (สูงสุด 280 ตัวอักษร)</label>
+            <textarea id="annMessage" rows="2" maxlength="280" placeholder="เช่น 📢 แจ้งเปลี่ยนบัญชีรับโอนเป็น กสิกร XXX-X-XXXXX-X หรือ เดือนนี้เก็บค่าปรับหลังวันที่ 5"></textarea>
+          </div>
+        </div>
+
+        <div class="announce-preview-wrap">
+          <span class="preview-label">ตัวอย่างการแสดงผล:</span>
+          <div id="annPreview" class="cohort-announcement tone-info" role="status">
+            ยังไม่มีข้อความประกาศ
+          </div>
+        </div>
+
+        <div class="manage-actions-end">
+          <span id="annUpdatedMeta" class="meta-hint"></span>
+          <button type="submit" id="saveAnnBtn" class="btn-primary-manage">บันทึกประกาศ</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Main 2-column grid for Roster & Admin Handover -->
+    <div class="manage-grid" id="manageGrid" style="display:none;">
+      <!-- Section 2: Student Roster -->
+      <section class="manage-card">
+        <div class="manage-card-head">
+          <div>
+            <h2>🎓 รายชื่อนิสิตในรุ่น (Student Roster)</h2>
+            <p class="manage-card-desc">เพิ่ม แก้ไข หรือลบรายชื่อนิสิตที่อนุญาตให้ลงชื่อเข้าใช้งาน</p>
+          </div>
+          <button type="button" id="addStudentBtn" class="btn-primary-manage">+ เพิ่มนิสิตใหม่</button>
+        </div>
+
+        <div class="roster-toolbar">
+          <input type="search" id="rosterSearchInput" placeholder="ค้นหา รหัสนิสิต, ชื่อ-สกุล, อีเมล..." aria-label="ค้นหารายชื่อนิสิต">
+          <span class="roster-count-badge" id="rosterCountBadge">0 คน</span>
+        </div>
+
+        <div class="manage-table-wrap">
+          <table class="manage-table">
+            <thead>
+              <tr>
+                <th>รหัสนิสิต</th>
+                <th>ชื่อ - นามสกุล</th>
+                <th>อีเมล</th>
+                <th class="col-actions-th">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="rosterTbody"></tbody>
+          </table>
+          <div class="empty-inline" id="rosterEmpty" style="display:none;">ไม่พบรายชื่อนิสิตที่ตรงกับการค้นหา</div>
+        </div>
+      </section>
+
+      <!-- Section 3: Admin Handover Manager -->
+      <section class="manage-card">
+        <div class="manage-card-head">
+          <div>
+            <h2>🛡️ ผู้ดูแลระบบ &amp; ส่งต่องาน (Admin Handover)</h2>
+            <p class="manage-card-desc">เพิ่มอีเมลเหรัญญิกคนใหม่เพื่อส่งต่อสิทธิ์เข้าถึงระบบหลังบ้านได้ทันที (เฉพาะบัญชีที่คุณไม่ได้ลบตัวเอง)</p>
+          </div>
+        </div>
+
+        <form id="addAdminForm" class="add-admin-form">
+          <input type="email" id="newAdminEmail" placeholder="example@nu.ac.th หรือ Gmail" required aria-label="อีเมลผู้ดูแลคนใหม่">
+          <button type="submit" id="addAdminBtn" class="btn-primary-manage">+ เพิ่ม Admin</button>
+        </form>
+
+        <div class="admins-list" id="adminsList"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Native Dialog: Add / Edit Student -->
+  <dialog id="studentFormDialog" class="native-dialog" closedby="any">
+    <div class="dialog-header">
+      <h2 id="sfDialogTitle">เพิ่มนิสิตใหม่</h2>
+      <button type="button" id="sfCloseBtn" class="dialog-close-btn" aria-label="ปิด">&times;</button>
+    </div>
+    <form id="studentForm" class="dialog-body">
+      <input type="hidden" id="sfMode" value="create">
+      <div class="field-group">
+        <label for="sfNuid">รหัสนิสิต (Nu ID) *</label>
+        <input type="text" id="sfNuid" required pattern="\d{8}" maxlength="8" inputmode="numeric" placeholder="เช่น 65310000" autofocus>
+      </div>
+      <div class="field-group">
+        <label for="sfName">ชื่อ - นามสกุล *</label>
+        <input type="text" id="sfName" required maxlength="120" placeholder="เช่น สมชาย ใจดี">
+      </div>
+      <div class="field-group">
+        <label for="sfEmail">อีเมล (@nu.ac.th หรืออีเมลที่ใช้ Google Login) *</label>
+        <input type="email" id="sfEmail" required maxlength="160" placeholder="somchai65@nu.ac.th">
+      </div>
+      <p class="dialog-error" id="sfError" style="display:none;"></p>
+      <div class="dialog-actions">
+        <button type="button" id="sfCancelBtn" class="btn-secondary-manage">ยกเลิก</button>
+        <button type="submit" id="sfSubmitBtn" class="btn-primary-manage">บันทึกข้อมูล</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="adminToast" class="admin-toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./manage.js"></script>
+</body>
+</html>

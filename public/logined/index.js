@@ -62,7 +62,12 @@ document.getElementById("logoutLink").addEventListener("click", async (e) => {
    2) Monthly dues list + 3 Payment Options Engine
 ------------------------------------------------------------ */
 const CLOUDINARY_CLOUD_NAME = "egcc6hml";
+const ANNOUNCEMENT_CACHE_KEY = "cpe33_announcement_cache";
+const ANNOUNCEMENT_CACHE_TTL_MS = 5 * 60_000;
+const MONTHS_CACHE_KEY = "cpe33_months_cache";
+const MONTHS_CACHE_TTL_MS = 5 * 60_000;
 
+const cohortAnnouncementBanner = document.getElementById("cohortAnnouncementBanner");
 const monthsHint = document.getElementById("monthsHint");
 const monthsList = document.getElementById("monthsList");
 const monthSelect = document.getElementById("monthSelect");
@@ -214,15 +219,86 @@ if (payAllQuickBtn) {
   });
 }
 
+function readSessionCache(key) {
+  try {
+    const rawCached = sessionStorage.getItem(key);
+    if (!rawCached) return null;
+    const parsed = JSON.parse(rawCached);
+    if (!parsed || parsed.expiresAt <= Date.now()) return null;
+    return parsed.data;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeSessionCache(key, data, ttlMs) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify({
+      expiresAt: Date.now() + ttlMs,
+      data
+    }));
+  } catch (_) {}
+}
+
+function renderCohortAnnouncement(ann) {
+  if (!cohortAnnouncementBanner) return;
+  if (!ann || !ann.enabled || !ann.message) {
+    cohortAnnouncementBanner.style.display = "none";
+    cohortAnnouncementBanner.textContent = "";
+    return;
+  }
+  const tone = ["info", "warn", "ok"].includes(ann.tone) ? ann.tone : "info";
+  cohortAnnouncementBanner.className = `cohort-announcement tone-${tone}`;
+  cohortAnnouncementBanner.textContent = ann.message;
+  cohortAnnouncementBanner.style.display = "block";
+}
+
+async function loadCohortAnnouncement() {
+  if (!cohortAnnouncementBanner) return;
+  const cached = readSessionCache(ANNOUNCEMENT_CACHE_KEY);
+  if (cached !== null) {
+    renderCohortAnnouncement(cached);
+    return;
+  }
+  try {
+    const fbUser = auth.currentUser;
+    if (!fbUser) return;
+    const token = await fbUser.getIdToken();
+    const res = await fetch("/api/events/list?action=announcement", {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const ann = data?.announcement || null;
+    writeSessionCache(ANNOUNCEMENT_CACHE_KEY, ann || {}, ANNOUNCEMENT_CACHE_TTL_MS);
+    renderCohortAnnouncement(ann);
+  } catch (_) {}
+}
+
+async function computeFileSha256Hex(file) {
+  if (!file || !window.crypto?.subtle) return null;
+  try {
+    const buf = await file.arrayBuffer();
+    const digest = await window.crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch (_) {
+    return null;
+  }
+}
+
 async function loadMonthsAndStatus() {
   if (!user) return;
 
   try {
     await ensureSignedInAsNuid(user.id);
+    loadCohortAnnouncement();
 
+    const cachedMonths = readSessionCache(MONTHS_CACHE_KEY);
     const [paymentSnap, monthsSnap, monthlySnap] = await Promise.all([
       getDoc(doc(db, "payments", user.id)),
-      getDocs(collection(db, "months")),
+      Array.isArray(cachedMonths) ? Promise.resolve(null) : getDocs(collection(db, "months")),
       getDocs(collection(db, "payments", user.id, "months"))
     ]);
 
@@ -230,9 +306,14 @@ async function loadMonthsAndStatus() {
       terminated = true;
     }
 
-    loadedMonths = monthsSnap.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => b.id.localeCompare(a.id));
+    if (Array.isArray(cachedMonths)) {
+      loadedMonths = cachedMonths.slice().sort((a, b) => b.id.localeCompare(a.id));
+    } else {
+      loadedMonths = monthsSnap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => b.id.localeCompare(a.id));
+      writeSessionCache(MONTHS_CACHE_KEY, loadedMonths, MONTHS_CACHE_TTL_MS);
+    }
 
     loadedStatusByMonth = {};
     monthlySnap.docs.forEach((d) => {
@@ -700,7 +781,10 @@ sendBtn.addEventListener("click", async () => {
 
   try {
     sendBtn.textContent = "กำลังเตรียมรูปภาพ...";
-    const fileToUpload = await compressSlipImage(selectedFile);
+    const [fileToUpload, slipHash] = await Promise.all([
+      compressSlipImage(selectedFile),
+      computeFileSha256Hex(selectedFile)
+    ]);
 
     sendBtn.textContent = "กำลังส่ง...";
     await ensureSignedInAsNuid(user.id);
@@ -768,7 +852,8 @@ sendBtn.addEventListener("click", async () => {
         amountPaid,
         fileName: fileToUpload.name,
         slipUrl,
-        slipPublicId: result.public_id
+        slipPublicId: result.public_id,
+        slipHash
       })
     });
 
@@ -787,7 +872,8 @@ sendBtn.addEventListener("click", async () => {
           amountPaid,
           fileName: fileToUpload.name,
           slipUrl,
-          slipPublicId: result.public_id
+          slipPublicId: result.public_id,
+          slipHash
         })
       });
     }

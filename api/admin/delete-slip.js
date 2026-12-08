@@ -3,7 +3,7 @@ const cloudinary = require("cloudinary").v2;
 const { checkIsAdmin } = require("../_lib/admins");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
 const { isValidNuid } = require("../_lib/validate");
-const { isValidMonthId, computeMonthLedger, updateMonthsPaidCounts } = require("../_lib/months");
+const { isValidMonthId, computeMonthLedger, markStatsCacheStale } = require("../_lib/months");
 const { writeAuditLog } = require("../_lib/audit");
 
 /* ------------------------------------------------------------
@@ -151,6 +151,7 @@ module.exports = async function handler(request, response) {
           rejectReason: cleanRejectReason || admin.firestore.FieldValue.delete(),
           slipUrl: admin.firestore.FieldValue.delete(),
           slipPublicId: admin.firestore.FieldValue.delete(),
+          slipHash: admin.firestore.FieldValue.delete(),
           fileName: admin.firestore.FieldValue.delete(),
           amountPaid: admin.firestore.FieldValue.delete(),
           verifiedAmount: admin.firestore.FieldValue.delete(),
@@ -275,7 +276,7 @@ module.exports = async function handler(request, response) {
       publicId: publicIdToDelete || null,
       rejectReason: cleanRejectReason || null
     });
-    await updateMonthsPaidCounts(db);
+    await markStatsCacheStale(db);
 
     response.status(200).json({ ok: true });
   } catch (err) {

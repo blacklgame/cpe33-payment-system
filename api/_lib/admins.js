@@ -31,8 +31,12 @@ if (!admin.apps.length) {
   }
 }
 
-const ADMIN_CACHE_TTL_MS = 5 * 60_000;
+const ADMIN_CACHE_TTL_MS = 15 * 60_000;
 const adminCache = new Map();
+
+function clearAdminCache() {
+  adminCache.clear();
+}
 
 function getCachedAdmin(email) {
   const entry = adminCache.get(email);
@@ -104,4 +108,4 @@ async function checkIsAdmin(email) {
   return false;
 }
 
-module.exports = { checkIsAdmin };
+module.exports = { checkIsAdmin, clearAdminCache };

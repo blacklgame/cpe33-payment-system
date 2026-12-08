@@ -2,7 +2,7 @@ const admin = require("firebase-admin");
 const { checkIsAdmin } = require("../_lib/admins");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
 const { isValidNuid } = require("../_lib/validate");
-const { isValidMonthId, computeMonthLedger, updateMonthsPaidCounts } = require("../_lib/months");
+const { isValidMonthId, computeMonthLedger, markStatsCacheStale } = require("../_lib/months");
 const { writeAuditLog } = require("../_lib/audit");
 
 /* ------------------------------------------------------------
@@ -218,8 +218,8 @@ module.exports = async function handler(request, response) {
 
     await writeAuditLog(db, "approve_slip", email, { nuid, monthId });
 
-    // Update aggregate paidCount & totalUsers on each month doc (best-effort)
-    await updateMonthsPaidCounts(db);
+    // Mark persistent stats cache stale (1 write, 0 reads)
+    await markStatsCacheStale(db);
 
     response.status(200).json({ ok: true });
   } catch (err) {

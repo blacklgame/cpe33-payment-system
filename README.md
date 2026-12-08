@@ -4,13 +4,13 @@
 ![Firebase](https://img.shields.io/badge/backend-Firebase-FFCA28?logo=firebase&logoColor=black)
 ![Cloudinary](https://img.shields.io/badge/images-Cloudinary-3448C5?logo=cloudinary)
 ![Node](https://img.shields.io/badge/runtime-Node.js-339933?logo=node.js&logoColor=white)
-![Vercel Limits](https://img.shields.io/badge/Vercel%20Functions-10%2F12-brightgreen)
+![Vercel Limits](https://img.shields.io/badge/Vercel%20Functions-11%2F12-brightgreen)
 
 A modern, high-security **Class Dues (ค่าสาขา) Ledger & Event Treasury System** built for **CPE33** computer engineering students at Naresuan University.
 
-The system features a **Modern Dark & White Dual-Theme UI** (with 1-click theme switching and zero-FOUC persistence), flexible student payment modes (Full, Installment, Multi-Month Payoff), live cohort completion tracking, redesigned **Event Treasury Analytics Charts**, a **Fast-Approval Slip Review Engine**, multi-receipt lightbox viewing, and immutable server-side audit logging.
+The system features a **Modern Dark & White Dual-Theme UI** (with 1-click theme switching and zero-FOUC persistence), flexible student payment modes (Full, Installment, Multi-Month Payoff), automatic **late-payment interest** (1 THB/day, max 5 THB), live cohort completion tracking, **Pinned Cohort Announcements**, **Student Roster & Admin Handover Management UI**, **SHA-256 Duplicate Slip Warnings**, redesigned **Event Treasury Analytics Charts & Printable Reports**, a **Fast-Approval Slip Review Engine** with quick-pick rejection chips, a **Student Detail Drawer**, multi-receipt lightbox viewing, and immutable server-side audit logging.
 
-Built for maximum efficiency on **Vercel** (strictly 10 Serverless Functions under the 12-function Hobby limit), **Firebase** (Auth + Firestore), and **Cloudinary** (Signed Image Storage).
+Built for 24/7 operation on **Vercel** (strictly 11 Serverless Functions under the 12-function Hobby limit), **Firebase** (Auth + Firestore with 1-doc persistent caches & zero idle polling to preserve the Spark 50k/day quota), **PWA manifest**, and **Cloudinary** (Signed Image Storage).
 
 ---
 
@@ -57,8 +57,9 @@ Built for maximum efficiency on **Vercel** (strictly 10 Serverless Functions und
 - **📋 1-Click Unpaid Reminder Copier**: Formats a ready-to-paste announcement message with unpaid student IDs, names, and payment link for LINE OpenChat or Discord.
 - **📥 Client-Side CSV Export**: Instant UTF-8 BOM CSV exports on both the Admin Dashboard and Event Detail page.
 
-### ⚡ 7. Vercel Serverless Architecture
-- Strictly optimized to **10 Serverless Functions** (safely below Vercel's 12-function Hobby tier threshold).
+### ⚡ 7. Vercel Serverless Architecture & 24/7 Quota Protection
+- Strictly optimized to **11 Serverless Functions** (safely below Vercel's 12-function Hobby tier threshold).
+- **24/7 Firestore Spark Quota Protection**: Zero idle `setInterval` background polling on admin pages, persistent 1-doc Firestore summary caches (`settings/batchProgressCache`, `settings/eventsCache`) with dirty-flag invalidation (`settings/statsMeta`), 15-minute server-side roster/admin caches, and shared `sessionStorage` caches across student & admin views.
 
 ---
 
@@ -161,7 +162,8 @@ All endpoints reside in `/api` and strictly comply with Vercel serverless bounds
 | `/api/admin/set-status` | `POST` | Admin | Overrides student status (`normal`, `partial`, `unpaid`, `termination`) scoped to selected month or `ALL` |
 | `/api/admin/create-month` | `POST` | Admin | Creates, updates, or deletes a billing month definition |
 | `/api/admin/events-api` | `GET`/`POST`/`PUT`/`DELETE` | Admin | Manages events, transactions, signed upload tickets, and receipt attachments |
-| `/api/events/list` | `GET` | Authenticated | Returns event treasury summaries (`default`) or live cohort payment progress (`?action=batch-progress`) |
+| `/api/admin/manage` | `GET`/`POST` | Admin | Manages student roster (CRUD), admin handover allowlist, and pinned cohort announcements |
+| `/api/events/list` | `GET` | Authenticated | Returns event treasury summaries (`default`), live cohort progress (`?action=batch-progress`), or pinned announcement (`?action=announcement`) |
 
 ---
 

@@ -14,6 +14,10 @@ const loadingText    = document.getElementById("loadingText");
 const donutStrip     = document.getElementById("donutStrip");
 const eventsContainer= document.getElementById("eventsContainer");
 const logoutLink     = document.getElementById("logoutLink");
+const printReportBtn = document.getElementById("printReportBtn");
+
+const EVENTS_CACHE_KEY = "cpe33_events_cache";
+const EVENTS_CACHE_TTL_MS = 2 * 60_000;
 
 const donutPctIncome = document.getElementById("donutPctIncome");
 const donutPctExpense= document.getElementById("donutPctExpense");
@@ -83,9 +87,14 @@ onAuthStateChanged(auth, async (user) => {
 logoutLink.addEventListener("click", async (e) => {
   e.preventDefault();
   sessionStorage.removeItem("cpe33_user");
+  sessionStorage.removeItem(EVENTS_CACHE_KEY);
   clearActivity();
   await signOut(auth);
   location.href = "../index.html";
+});
+
+printReportBtn?.addEventListener("click", () => {
+  window.print();
 });
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -108,24 +117,49 @@ function escapeHtml(s) {
     .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+function readEventsCache() {
+  try {
+    const rawCached = sessionStorage.getItem(EVENTS_CACHE_KEY);
+    if (!rawCached) return null;
+    const parsed = JSON.parse(rawCached);
+    if (!parsed || parsed.expiresAt <= Date.now() || !parsed.data) return null;
+    return parsed.data;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeEventsCache(data) {
+  try {
+    sessionStorage.setItem(EVENTS_CACHE_KEY, JSON.stringify({
+      expiresAt: Date.now() + EVENTS_CACHE_TTL_MS,
+      data
+    }));
+  } catch (_) {}
+}
+
 // ── API ───────────────────────────────────────────────────────
 async function loadEvents() {
   loadingText.style.display = "block";
   loadingText.textContent = "กำลังโหลดข้อมูล...";
 
   try {
-    let tok = await currentUser.getIdToken();
-    let res = await fetch("/api/events/list", {
-      headers: { Authorization: `Bearer ${tok}` }
-    });
-    if (res.status === 401) {
-      tok = await currentUser.getIdToken(true);
-      res = await fetch("/api/events/list", {
+    let data = readEventsCache();
+    if (!data) {
+      let tok = await currentUser.getIdToken();
+      let res = await fetch("/api/events/list", {
         headers: { Authorization: `Bearer ${tok}` }
       });
+      if (res.status === 401) {
+        tok = await currentUser.getIdToken(true);
+        res = await fetch("/api/events/list", {
+          headers: { Authorization: `Bearer ${tok}` }
+        });
+      }
+      data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      writeEventsCache(data);
     }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
 
     const events = data.events || [];
     const monthlyIncomeTotal = Number(data.monthlyIncomeTotal) || 0;

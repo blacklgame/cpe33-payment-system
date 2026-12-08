@@ -1,7 +1,7 @@
 const admin = require("firebase-admin");
 const { rateLimit, clientIp } = require("./_lib/rate-limit");
 const { isValidNuid } = require("./_lib/validate");
-const { isValidMonthId, computeMonthLedger } = require("./_lib/months");
+const { isValidMonthId, computeMonthLedger, markStatsCacheStale } = require("./_lib/months");
 
 /* ------------------------------------------------------------
    Records a submitted payment slip after it's already been
@@ -50,7 +50,7 @@ module.exports = async function handler(request, response) {
 
     const decoded = await admin.auth().verifyIdToken(idToken);
 
-    const { nuid, monthId, fileName, slipUrl, slipPublicId, paymentMode, amountPaid } = request.body || {};
+    const { nuid, monthId, fileName, slipUrl, slipPublicId, slipHash, paymentMode, amountPaid } = request.body || {};
 
     if (!nuid || typeof nuid !== "string") {
       response.status(400).json({ error: "Missing nuid" });
@@ -153,6 +153,10 @@ module.exports = async function handler(request, response) {
       parsedAmountPaid = Number(monthSnap.data().amount || 0);
     }
 
+    const validSlipHash = typeof slipHash === "string" && /^[a-f0-9]{64}$/i.test(slipHash)
+      ? slipHash.toLowerCase()
+      : null;
+
     await monthlyRef.set(
       {
         paid: false,
@@ -160,6 +164,7 @@ module.exports = async function handler(request, response) {
         fileName: safeFileName,
         slipUrl,
         slipPublicId,
+        ...(validSlipHash ? { slipHash: validSlipHash } : { slipHash: admin.firestore.FieldValue.delete() }),
         paymentMode: validPaymentMode,
         amountPaid: parsedAmountPaid,
         amount: monthSnap.data().amount,
@@ -177,6 +182,8 @@ module.exports = async function handler(request, response) {
       },
       { merge: true }
     );
+
+    await markStatsCacheStale(db);
 
     response.status(200).json({ ok: true });
   } catch (err) {

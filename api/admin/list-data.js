@@ -41,7 +41,7 @@ if (!admin.apps.length) {
   });
 }
 
-const USERS_CACHE_TTL_MS = 5 * 60_000;
+const USERS_CACHE_TTL_MS = 15 * 60_000;
 let usersCache = { data: null, expiresAt: 0 };
 
 module.exports = async function handler(request, response) {
@@ -76,7 +76,8 @@ module.exports = async function handler(request, response) {
     const db = admin.firestore();
 
     const now = Date.now();
-    const needUsers = !(usersCache.data && now < usersCache.expiresAt);
+    const forceFreshUsers = request.body?.freshUsers === true;
+    const needUsers = forceFreshUsers || !(usersCache.data && now < usersCache.expiresAt);
     const [usersSnap, paymentsSnap, monthsSnap, monthlySnap] = await Promise.all([
       needUsers ? db.collection("users").get() : Promise.resolve(null),
       db.collection("payments").get(),
@@ -115,6 +116,7 @@ module.exports = async function handler(request, response) {
         reviewStatus: data.reviewStatus || null,
         slipUrl: data.slipUrl || null,
         slipPublicId: data.slipPublicId || null,
+        slipHash: typeof data.slipHash === "string" && data.slipHash ? data.slipHash : null,
         amount: typeof data.amount === "number" ? data.amount : null,
         targetAmount: typeof data.targetAmount === "number" ? data.targetAmount : (typeof data.amount === "number" ? data.amount : null),
         paidAmount: typeof data.paidAmount === "number" ? data.paidAmount : (data.paid ? (data.targetAmount || data.amount || 0) : 0),

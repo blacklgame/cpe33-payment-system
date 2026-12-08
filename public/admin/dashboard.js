@@ -88,6 +88,7 @@ const frAlreadyPaidRow = document.getElementById("frAlreadyPaidRow");
 const frAlreadyPaid = document.getElementById("frAlreadyPaid");
 const frVerifiedAmountInput = document.getElementById("frVerifiedAmountInput");
 const frStatusMsg = document.getElementById("frStatusMsg");
+const frDuplicateWarn = document.getElementById("frDuplicateWarn");
 const frApproveBtn = document.getElementById("frApproveBtn");
 const frRejectBtn = document.getElementById("frRejectBtn");
 const frPrevBtn = document.getElementById("frPrevBtn");
@@ -101,16 +102,21 @@ let fastReviewZoom = 1;
 
 let pageSize = "ALL"; // "ALL" | 25 | 50
 
+const ADMIN_LIST_CACHE_KEY = "cpe33_admin_list_cache";
+const ADMIN_LIST_CACHE_TTL_MS = 60_000;
+
 let rawUsers = [];
 let rawPayments = [];
 let rawMonths = [];
 let rawMonthlyPayments = {};
+let slipHashIndex = new Map();
 
 let allUsers = [];
 let currentPage = 1;
 let currentSearch = "";
 let currentStatusFilter = "all"; // "all" | "pending" | "paid" | "partial" | "unpaid" | "termination"
-let currentMonthId = null;
+const initialUrlMonth = new URLSearchParams(window.location.search).get("month");
+let currentMonthId = initialUrlMonth || null;
 
 // Table sorting state
 const thaiCollator = new Intl.Collator("th", { numeric: true, sensitivity: "base" });
@@ -176,8 +182,64 @@ async function authorizedFetch(url, body) {
   return res;
 }
 
+function invalidateAdminListCache() {
+  try {
+    sessionStorage.removeItem(ADMIN_LIST_CACHE_KEY);
+  } catch (_) {}
+}
+
+function readAdminListCache(uid) {
+  try {
+    const raw = sessionStorage.getItem(ADMIN_LIST_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.uid !== uid || !parsed.data || parsed.expiresAt <= Date.now()) {
+      return null;
+    }
+    return parsed.data;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeAdminListCache(uid, data) {
+  try {
+    sessionStorage.setItem(ADMIN_LIST_CACHE_KEY, JSON.stringify({
+      uid,
+      expiresAt: Date.now() + ADMIN_LIST_CACHE_TTL_MS,
+      data
+    }));
+  } catch (_) {}
+}
+
+function rebuildSlipHashIndex() {
+  slipHashIndex = new Map();
+  const userNameByNuid = {};
+  rawUsers.forEach((u) => {
+    userNameByNuid[u.id] = u.name || u.id;
+  });
+  Object.entries(rawMonthlyPayments || {}).forEach(([nuid, mMap]) => {
+    Object.entries(mMap || {}).forEach(([monthId, rec]) => {
+      if (!rec || !rec.slipHash) return;
+      const hash = String(rec.slipHash).toLowerCase();
+      if (!slipHashIndex.has(hash)) slipHashIndex.set(hash, []);
+      slipHashIndex.get(hash).push({
+        nuid,
+        monthId,
+        name: userNameByNuid[nuid] || nuid,
+        reviewStatus: rec.reviewStatus || ""
+      });
+    });
+  });
+}
+
+function getDuplicateSlipMatches(nuid, monthId, slipHash) {
+  if (!slipHash) return [];
+  const entries = slipHashIndex.get(String(slipHash).toLowerCase()) || [];
+  return entries.filter((e) => !(e.nuid === nuid && e.monthId === monthId));
+}
+
 function goToLogin() {
-  stopAutoRefresh();
   clearActivity();
   window.location.href = "./login.html";
 }
@@ -211,7 +273,7 @@ onAuthStateChanged(auth, handleAuthState);
 
 logoutLink.addEventListener("click", async (e) => {
   e.preventDefault();
-  stopAutoRefresh();
+  invalidateAdminListCache();
   clearActivity();
   await signOut(auth);
   window.location.href = "./login.html";
@@ -284,6 +346,7 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
       pendingReview = !!pendingDoc;
       slipUrl = pendingDoc ? pendingDoc.slipUrl : (monthDocs.find((m) => m.slipUrl)?.slipUrl || null);
       slipPublicId = pendingDoc ? pendingDoc.slipPublicId : (monthDocs.find((m) => m.slipPublicId)?.slipPublicId || null);
+      var slipHash = pendingDoc ? (pendingDoc.slipHash || null) : (monthDocs.find((m) => m.slipHash)?.slipHash || null);
       amount = sumTarget;
       targetAmount = sumTarget;
       lateFee = sumLateFee;
@@ -308,6 +371,7 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
       // Strictly scope slip to THIS month when monthId is a specific month
       slipUrl = monthly?.slipUrl || null;
       slipPublicId = monthly?.slipPublicId || null;
+      var slipHash = monthly?.slipHash || null;
 
       amount = ledger.baseAmount;
       targetAmount = ledger.baseAmount;
@@ -369,6 +433,7 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
       displayStatus,
       slipUrl,
       slipPublicId,
+      slipHash: slipHash || null,
       slipMonthId: slipMonthId || currentMonthId,
       amount,
       targetAmount,
@@ -486,30 +551,36 @@ async function loadDashboard() {
   rowsContainer.innerHTML = "";
 
   try {
-    const res = await authorizedFetch("/api/admin/list-data", {});
+    let payload = readAdminListCache(currentAdminUser?.uid);
+    if (!payload) {
+      const res = await authorizedFetch("/api/admin/list-data", {});
 
-    if (res.status === 401 || res.status === 403) {
-      let rejectedEmail = "";
-      try {
-        const body = await res.json();
-        if (body && body.email) rejectedEmail = body.email;
-      } catch (_) { /* ignore parse errors */ }
-      stopAutoRefresh();
-      const params = new URLSearchParams({ error: "forbidden" });
-      if (rejectedEmail) params.set("email", rejectedEmail);
-      window.location.href = "./login.html?" + params.toString();
-      return;
-    }
+      if (res.status === 401 || res.status === 403) {
+        let rejectedEmail = "";
+        try {
+          const body = await res.json();
+          if (body && body.email) rejectedEmail = body.email;
+        } catch (_) { /* ignore parse errors */ }
+        invalidateAdminListCache();
+        const params = new URLSearchParams({ error: "forbidden" });
+        if (rejectedEmail) params.set("email", rejectedEmail);
+        window.location.href = "./login.html?" + params.toString();
+        return;
+      }
 
-    if (!res.ok) {
-      throw new Error("Failed to load dashboard data");
+      if (!res.ok) {
+        throw new Error("Failed to load dashboard data");
+      }
+
+      payload = await res.json();
+      writeAdminListCache(currentAdminUser?.uid, payload);
     }
 
     // Now that the data loaded successfully, we confirm they are an admin
     everConfirmedAdmin = true;
     mainContent.style.display = "flex";
 
-    const { users, payments, months, monthlyPayments } = await res.json();
+    const { users, payments, months, monthlyPayments } = payload;
 
     if (users.length === 0) {
       loadingText.textContent = "ไม่พบรายชื่อผู้ใช้ (ยังไม่ได้ seed ข้อมูล users)";
@@ -526,6 +597,7 @@ async function loadDashboard() {
     rawPayments = payments;
     rawMonths = months;
     rawMonthlyPayments = monthlyPayments || {};
+    rebuildSlipHashIndex();
 
     renderMonthPicker();
 
@@ -534,11 +606,6 @@ async function loadDashboard() {
     if (tableRegion) tableRegion.style.display = "";
     lastFetchAt = Date.now();
     applyCurrentMonth();
-
-    // Data's in and rendered -- start (or keep) the background poll
-    // that keeps it fresh from here on, so admins never need to hit
-    // refresh again (see startAutoRefresh below).
-    startAutoRefresh();
   } catch (err) {
     console.error("Failed to load dashboard:", err);
     loadingText.textContent = "โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง";
@@ -546,48 +613,14 @@ async function loadDashboard() {
 }
 
 /* ------------------------------------------------------------
-   Background auto-refresh: polls list-data every few seconds and
-   quietly re-renders whatever view is currently on screen (same
-   page number / search / pending filter / selected month), so a
-   newly-submitted slip shows up in "รอตรวจสอบ" without the admin
-   ever needing to reload the page. Reloading is what used to cause
-   the whole re-login dance, so removing the need for it fixes both
-   problems at once.
-
-   Deliberately silent: a failed poll (flaky network, brief 401
-   while a token refreshes, etc.) just gets skipped and retried on
-   the next tick -- it must never redirect to login or show an
-   error, since a background tick failing is not the same thing as
-   the admin actually being signed out.
-
-   Paused while an admin action (status change / approve / delete)
-   is in flight, while Fast Review is open, or while editing a row
-   status dropdown, so a poll can't disrupt active interactions.
+   On-demand refresh (no idle background polling) to keep
+   Firestore Spark quota safe 24/7. Refreshes happen automatically
+   after admin mutations or when clicking "รีเฟรชข้อมูล".
 ------------------------------------------------------------ */
-const AUTO_REFRESH_MS = 120_000;
-let autoRefreshTimer = null;
 let actionInFlight = false;
 let lastFetchAt = 0;
 
-function startAutoRefresh() {
-  if (autoRefreshTimer) return; // already running
-  autoRefreshTimer = setInterval(() => refreshDashboardSilently(false), AUTO_REFRESH_MS);
-}
-
-function stopAutoRefresh() {
-  if (autoRefreshTimer) {
-    clearInterval(autoRefreshTimer);
-    autoRefreshTimer = null;
-  }
-}
-
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && everConfirmedAdmin && Date.now() - lastFetchAt > 60_000) {
-    refreshDashboardSilently(false);
-  }
-});
-
-async function refreshDashboardSilently(force = false) {
+async function refreshDashboardSilently(force = false, freshUsers = false) {
   if (!everConfirmedAdmin || !currentAdminUser) return;
   if (!force) {
     if (document.hidden || actionInFlight || fastReviewIsOpen) return;
@@ -598,21 +631,22 @@ async function refreshDashboardSilently(force = false) {
   }
 
   try {
-    const res = await authorizedFetch("/api/admin/list-data", {});
+    invalidateAdminListCache();
+    const res = await authorizedFetch("/api/admin/list-data", freshUsers ? { freshUsers: true } : {});
 
-    // Don't bounce to login from a background tick -- a transient
-    // token/network blip here doesn't mean the admin actually got
-    // signed out. Just skip this cycle and try again next tick.
     if (!res.ok) return;
 
-    const { users, payments, months, monthlyPayments } = await res.json();
+    const payload = await res.json();
+    const { users, payments, months, monthlyPayments } = payload;
     if (users.length === 0 || !months || months.length === 0) return;
 
+    writeAdminListCache(currentAdminUser?.uid, payload);
     lastFetchAt = Date.now();
     rawUsers = users;
     rawPayments = payments;
     rawMonths = months;
     rawMonthlyPayments = monthlyPayments || {};
+    rebuildSlipHashIndex();
 
     // Only rebuild the month <select> if the set of months (or their amounts/labels)
     // actually changed, so the admin's open dropdown doesn't flicker or close.
@@ -1102,7 +1136,7 @@ async function copyTextWithToast(text, successMsg) {
   showToast(successMsg);
 }
 
-function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus, displayStatus, slipUrl, slipPublicId, slipMonthId, amount, targetAmount, lateFee, daysLate, totalDue, paidAmount, remainingBalance, amountPaid, paymentMode }, searchTokens = []) {
+function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus, displayStatus, slipUrl, slipPublicId, slipHash, slipMonthId, amount, targetAmount, lateFee, daysLate, totalDue, paidAmount, remainingBalance, amountPaid, paymentMode }, searchTokens = []) {
   const rowStatus = displayStatus || "unpaid";
   const meta = STATUS_META[rowStatus] || STATUS_META.unpaid;
 
@@ -1285,6 +1319,17 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
       }
       paySummary.appendChild(paySub);
     }
+  }
+
+  const dupMatches = slipHash ? getDuplicateSlipMatches(nuid, slipMonthId, slipHash) : [];
+  if (dupMatches.length > 0) {
+    const dupWrap = document.createElement("div");
+    const dupTag = document.createElement("span");
+    dupTag.className = "dup-slip-tag";
+    dupTag.textContent = `⚠️ สลิปซ้ำ (${dupMatches.length})`;
+    dupTag.title = "พบไฟล์สลิปเดียวกันใน: " + dupMatches.map((d) => `${d.nuid} (${d.monthId})`).join(", ");
+    dupWrap.appendChild(dupTag);
+    paySummary.appendChild(dupWrap);
   }
 
   payTd.appendChild(paySummary);
@@ -1685,6 +1730,7 @@ function getPendingReviewItems() {
         pendingReview: true,
         slipUrl: mSnap.slipUrl,
         slipPublicId: mSnap.slipPublicId || null,
+        slipHash: mSnap.slipHash || null,
         slipMonthId: mId,
         amount: isAllMode ? allBase : ledger.baseAmount,
         targetAmount: isAllMode ? allBase : ledger.baseAmount,
@@ -1753,7 +1799,6 @@ function closeFastReview() {
     fastReviewModal.classList.remove("show");
   }
   document.body.style.overflow = "";
-  refreshDashboardSilently().catch(() => {});
 }
 
 function updateFastReviewTransform() {
@@ -1793,6 +1838,18 @@ function renderFastReviewItem() {
   const slipMonthObj = rawMonths.find((m) => m.id === slipMId);
   const monthLabel = slipMonthObj ? (slipMonthObj.label || slipMonthObj.id) : (slipMId === "ALL" ? "รวมทุกเดือน" : slipMId);
   frStudentMeta.textContent = `รหัสนิสิต: ${item.nuid} · เดือน: ${monthLabel} · อีเมล: ${item.email || "-"}`;
+
+  if (frDuplicateWarn) {
+    const dupMatches = getDuplicateSlipMatches(item.nuid, slipMId, item.slipHash);
+    if (dupMatches.length > 0) {
+      const preview = dupMatches.slice(0, 3).map((d) => `${d.nuid} (${d.monthId})`).join(", ");
+      frDuplicateWarn.textContent = `⚠️ พบไฟล์สลิปนี้ถูกส่งซ้ำ (${dupMatches.length} รายการ): ${preview}${dupMatches.length > 3 ? " ..." : ""}`;
+      frDuplicateWarn.style.display = "block";
+    } else {
+      frDuplicateWarn.style.display = "none";
+      frDuplicateWarn.textContent = "";
+    }
+  }
 
   const modeLabel = item.paymentMode === "installment" ? "ผ่อนชำระ" : (item.paymentMode === "all" ? "จ่ายเหมาทุกเดือน" : "จ่ายเต็มจำนวน");
   frPaymentMode.textContent = modeLabel;
@@ -2128,7 +2185,7 @@ if (refreshDashBtn) {
     refreshDashBtn.disabled = true;
     refreshDashBtn.textContent = "⏳ กำลังโหลด...";
     try {
-      await refreshDashboardSilently(true);
+      await refreshDashboardSilently(true, true);
       showToast("อัปเดตข้อมูลล่าสุดแล้ว");
     } finally {
       refreshDashBtn.disabled = false;
@@ -2290,6 +2347,11 @@ function openStudentDetail(nuid) {
     const approvedStr = rec?.approvedAt ? ` · อนุมัติ ${escapeHtml(formatThaiDate(rec.approvedAt))}` : "";
     const dueStr = ledger.dueDate && !ledger.paid ? ` · ครบกำหนด ${escapeHtml(formatThaiDate(ledger.dueDate))}` : "";
 
+    const dupMatches = rec?.slipHash ? getDuplicateSlipMatches(nuid, m.id, rec.slipHash) : [];
+    const dupPart = dupMatches.length > 0
+      ? `<span class="dup-slip-tag" title="${escapeHtml(dupMatches.map((d) => `${d.nuid} (${d.monthId})`).join(", "))}">⚠️ สลิปซ้ำ (${dupMatches.length})</span>`
+      : "";
+
     card.innerHTML = `
       <div class="sd-month-top">
         <span class="sd-month-name">${escapeHtml(m.label || m.id)}</span>
@@ -2298,6 +2360,7 @@ function openStudentDetail(nuid) {
       <div class="sd-month-meta">
         <span>จ่ายแล้ว ฿${ledger.paidAmount.toLocaleString("th-TH")} / ฿${ledger.totalDue.toLocaleString("th-TH")}</span>
         ${latePart}
+        ${dupPart}
         <span>${approvedStr}${dueStr}</span>
       </div>
     `;

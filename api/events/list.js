@@ -22,6 +22,8 @@ if (!admin.apps.length) {
 }
 
 const CACHE_TTL_MS = 60_000;
+const FIRESTORE_CACHE_TTL_MS = 5 * 60_000;
+let announcementCache = { data: undefined, expiresAt: 0 };
 let batchProgressCache = { data: null, expiresAt: 0 };
 let eventsListCache = { data: null, expiresAt: 0 };
 
@@ -47,6 +49,29 @@ module.exports = async function handler(req, res) {
     const db = admin.firestore();
     const action = (req.query?.action || "").toLowerCase();
 
+    if (action === "announcement") {
+      res.setHeader("Cache-Control", "private, max-age=60");
+      const now = Date.now();
+      if (announcementCache.data !== undefined && now < announcementCache.expiresAt) {
+        res.status(200).json({ announcement: announcementCache.data });
+        return;
+      }
+      const annSnap = await db.collection("settings").doc("announcement").get();
+      let announcement = null;
+      if (annSnap.exists) {
+        const d = annSnap.data() || {};
+        announcement = {
+          enabled: !!d.enabled,
+          message: typeof d.message === "string" ? d.message : "",
+          tone: ["info", "warn", "ok"].includes(d.tone) ? d.tone : "info",
+          updatedAt: d.updatedAt && typeof d.updatedAt.toDate === "function" ? d.updatedAt.toDate().toISOString() : null
+        };
+      }
+      announcementCache = { data: announcement, expiresAt: now + FIRESTORE_CACHE_TTL_MS };
+      res.status(200).json({ announcement });
+      return;
+    }
+
     if (action === "batch-progress") {
       res.setHeader("Cache-Control", "private, max-age=10");
       const now = Date.now();
@@ -55,39 +80,68 @@ module.exports = async function handler(req, res) {
         return;
       }
 
-      const { allMonthsSnap, months, totalUsers } = await computeBatchProgress(db);
-
-      // Self-heal stale cached counts on /months/{id} docs in the background
-      try {
-        const byId = {};
-        months.forEach((m) => { byId[m.id] = m; });
-        const batch = db.batch();
-        let dirty = 0;
-        allMonthsSnap.docs.forEach((mDoc) => {
-          const stats = byId[mDoc.id];
-          const existing = mDoc.data() || {};
-          const nextPaid = stats ? stats.paidCount : 0;
-          if (existing.paidCount !== nextPaid || existing.totalUsers !== totalUsers) {
-            batch.update(mDoc.ref, { paidCount: nextPaid, totalUsers });
-            dirty += 1;
-          }
-        });
-        if (dirty > 0) await batch.commit();
-      } catch (healErr) {
-        console.warn("batch-progress self-heal skipped:", healErr.message);
+      // Check persistent 1-doc Firestore cache across serverless cold starts
+      const [cacheSnap, metaSnap] = await Promise.all([
+        db.collection("settings").doc("batchProgressCache").get(),
+        db.collection("settings").doc("statsMeta").get()
+      ]);
+      const dirtyAt = metaSnap.exists ? (Number(metaSnap.data()?.dirtyAt) || 0) : 0;
+      if (cacheSnap.exists) {
+        const cached = cacheSnap.data() || {};
+        const cachedAt = Number(cached.cachedAt) || 0;
+        if (cachedAt > dirtyAt && now - cachedAt < FIRESTORE_CACHE_TTL_MS && Array.isArray(cached.months)) {
+          const payload = { months: cached.months, totalUsers: Number(cached.totalUsers) || 0 };
+          batchProgressCache = { data: payload, expiresAt: now + CACHE_TTL_MS };
+          res.status(200).json(payload);
+          return;
+        }
       }
 
+      const { months, totalUsers } = await computeBatchProgress(db);
       const payload = { months, totalUsers };
       batchProgressCache = { data: payload, expiresAt: Date.now() + CACHE_TTL_MS };
+
+      try {
+        await db.collection("settings").doc("batchProgressCache").set({
+          months,
+          totalUsers,
+          cachedAt: Date.now()
+        });
+      } catch (cacheErr) {
+        console.warn("batchProgressCache write skipped:", cacheErr.message);
+      }
+
       res.status(200).json(payload);
       return;
     }
 
     // Set Cache Headers for events list
     res.setHeader("Cache-Control", "private, max-age=5");
-    if (eventsListCache.data && Date.now() < eventsListCache.expiresAt) {
+    const now = Date.now();
+    if (eventsListCache.data && now < eventsListCache.expiresAt) {
       res.status(200).json(eventsListCache.data);
       return;
+    }
+
+    const [evCacheSnap, evMetaSnap] = await Promise.all([
+      db.collection("settings").doc("eventsCache").get(),
+      db.collection("settings").doc("statsMeta").get()
+    ]);
+    const evMeta = evMetaSnap.exists ? (evMetaSnap.data() || {}) : {};
+    const lastDirty = Math.max(Number(evMeta.dirtyAt) || 0, Number(evMeta.eventsDirtyAt) || 0);
+    if (evCacheSnap.exists) {
+      const cached = evCacheSnap.data() || {};
+      const cachedAt = Number(cached.cachedAt) || 0;
+      if (cachedAt > lastDirty && now - cachedAt < FIRESTORE_CACHE_TTL_MS && Array.isArray(cached.events)) {
+        const payload = {
+          events: cached.events,
+          monthlyIncomeTotal: Number(cached.monthlyIncomeTotal) || 0,
+          monthlyPaidCount: Number(cached.monthlyPaidCount) || 0
+        };
+        eventsListCache = { data: payload, expiresAt: now + CACHE_TTL_MS };
+        res.status(200).json(payload);
+        return;
+      }
     }
 
     const [eventsSnap, txSnap, monthlySnap] = await Promise.all([
@@ -173,6 +227,14 @@ module.exports = async function handler(req, res) {
 
     const eventsPayload = { events, monthlyIncomeTotal, monthlyPaidCount };
     eventsListCache = { data: eventsPayload, expiresAt: Date.now() + CACHE_TTL_MS };
+    try {
+      await db.collection("settings").doc("eventsCache").set({
+        ...eventsPayload,
+        cachedAt: Date.now()
+      });
+    } catch (cacheErr) {
+      console.warn("eventsCache write skipped:", cacheErr.message);
+    }
     res.status(200).json(eventsPayload);
   } catch (err) {
     console.error("pub-list-events failed:", err);

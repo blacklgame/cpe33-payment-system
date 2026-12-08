@@ -29,6 +29,17 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
+async function markEventsCacheStale(db) {
+  try {
+    await db.collection("settings").doc("statsMeta").set(
+      { eventsDirtyAt: Date.now() },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn("markEventsCacheStale skipped:", err.message);
+  }
+}
+
 module.exports = async function handler(req, res) {
   try {
     // 1. Rate limiting
@@ -62,25 +73,37 @@ module.exports = async function handler(req, res) {
     // --- GET ACTIONS ---
     if (req.method === "GET") {
       if (action === "list") {
-        // --- List Events (Fetch events + monthly payment income) ---
-        const [eventsSnap, monthlySnap] = await Promise.all([
+        // --- List Events (Fetch events + cached monthly payment income) ---
+        const [eventsSnap, evCacheSnap, metaSnap] = await Promise.all([
           db.collection("events").orderBy("createdAt", "asc").get(),
-          db.collectionGroup("months").get()
+          db.collection("settings").doc("eventsCache").get(),
+          db.collection("settings").doc("statsMeta").get()
         ]);
+
+        const dirtyAt = metaSnap.exists ? (Number(metaSnap.data()?.dirtyAt) || 0) : 0;
+        const evCached = evCacheSnap.exists ? (evCacheSnap.data() || {}) : {};
+        const cachedAt = Number(evCached.cachedAt) || 0;
+        const cacheFresh = evCacheSnap.exists && cachedAt > dirtyAt && Date.now() - cachedAt < 5 * 60_000;
 
         let monthlyIncomeTotal = 0;
         let monthlyPaidCount = 0;
-        monthlySnap.docs.forEach((d) => {
-          if (!d.ref.parent.parent) return; // skip top-level billing period doc definitions
-          const data = d.data();
-          const target = Number(data.targetAmount || data.amount || 0);
-          const paidAmt = typeof data.paidAmount === "number" ? data.paidAmount : (data.paid ? target : 0);
+        if (cacheFresh) {
+          monthlyIncomeTotal = Number(evCached.monthlyIncomeTotal) || 0;
+          monthlyPaidCount = Number(evCached.monthlyPaidCount) || 0;
+        } else {
+          const monthlySnap = await db.collectionGroup("months").get();
+          monthlySnap.docs.forEach((d) => {
+            if (!d.ref.parent.parent) return; // skip top-level billing period doc definitions
+            const data = d.data();
+            const target = Number(data.targetAmount || data.amount || 0);
+            const paidAmt = typeof data.paidAmount === "number" ? data.paidAmount : (data.paid ? target : 0);
 
-          if (paidAmt > 0) {
-            monthlyIncomeTotal += paidAmt;
-            monthlyPaidCount += 1;
-          }
-        });
+            if (paidAmt > 0) {
+              monthlyIncomeTotal += paidAmt;
+              monthlyPaidCount += 1;
+            }
+          });
+        }
 
         const events = eventsSnap.docs.map((doc) => {
           const data = doc.data();
@@ -220,6 +243,7 @@ module.exports = async function handler(req, res) {
         });
 
         await writeAuditLog(db, "create_event", email, { eventId: ref.id, name: name.trim() });
+        await markEventsCacheStale(db);
         res.status(200).json({ ok: true, eventId: ref.id });
         return;
       }
@@ -324,6 +348,7 @@ module.exports = async function handler(req, res) {
           totalAmount: finalTotalAmount,
           receiptCount: cleanReceipts.length
         });
+        await markEventsCacheStale(db);
 
         res.status(200).json({ ok: true, txId: newTxRef.id, totalAmount: finalTotalAmount });
         return;
@@ -365,6 +390,7 @@ module.exports = async function handler(req, res) {
           ...(updates.name ? { name: updates.name } : {}),
           ...(updates.emoji ? { emoji: updates.emoji } : {})
         });
+        await markEventsCacheStale(db);
         res.status(200).json({ ok: true });
         return;
       }
@@ -499,6 +525,7 @@ module.exports = async function handler(req, res) {
         }
 
         await writeAuditLog(db, "update_transaction", email, { eventId, txId, label });
+        await markEventsCacheStale(db);
         res.status(200).json({ ok: true, totalAmount: finalTotalAmount });
         return;
       }
@@ -553,6 +580,7 @@ module.exports = async function handler(req, res) {
         }
 
         await writeAuditLog(db, "delete_event", email, { eventId, eventName, transactionsDeleted: txSnap.size });
+        await markEventsCacheStale(db);
         res.status(200).json({ ok: true });
         return;
       }
@@ -623,6 +651,7 @@ module.exports = async function handler(req, res) {
         }
 
         await writeAuditLog(db, "delete_transaction", email, { eventId, txId });
+        await markEventsCacheStale(db);
         res.status(200).json({ ok: true });
         return;
       }
