@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <script src="../theme-init.js"></script>
   <script defer src="/_vercel/insights/script.js"></script>
-  <title>Payment System</title>
+  <title>Payment System — CPE33</title>
   <!-- Google Fonts: Inter & Noto Sans Thai -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,177 +37,289 @@
   <script src="../nav-toggle.js"></script>
 
   <!-- Main Content -->
-  <main>
-    <h1>Payment System</h1>
+  <main class="payment-main">
+
+    <!-- Compact Header + Student Profile Chip -->
+    <section class="student-page-header" aria-label="ข้อมูลนิสิตและการชำระเงิน">
+      <div class="student-header-left">
+        <h1>💳 ชำระค่าบำรุงรุ่น</h1>
+        <p class="page-subtitle">โอนเงินเข้าบัญชีรุ่น CPE33 และแนบสลิปเพื่อให้ผู้ดูแลตรวจสอบ</p>
+      </div>
+
+      <article class="student-profile-chip" aria-label="โปรไฟล์ผู้ใช้งาน">
+        <div class="avatar-placeholder chip-avatar" id="userAvatar"></div>
+        <div class="chip-info">
+          <div class="chip-top-row">
+            <span class="user-name" id="userName">-</span>
+            <span class="nuid-badge" id="nuidBadge">รหัสนิสิต: -</span>
+          </div>
+          <div class="user-email" id="userEmail">-</div>
+        </div>
+        <a href="../stats/index.html" class="btn-outline-sm">ดูสถานะ →</a>
+      </article>
+    </section>
+
     <div class="cohort-announcement" id="cohortAnnouncementBanner" style="display:none;" role="status"></div>
+    <div class="rejected-alert-banner" id="rejectedAlertBanner" style="display:none;" role="alert"></div>
 
-    <!-- User Profile Card -->
-    <div class="card profile-card">
-      <div class="avatar-placeholder" id="userAvatar"></div>
-      <div class="user-name" id="userName">-</div>
-      <div class="user-nuid" id="userNuid"><span class="nuid-badge" id="nuidBadge">รหัสนิสิต: -</span></div>
-      <div class="user-email" id="userEmail">-</div>
-    </div>
-
-    <!-- Bank Account Card -->
-    <div class="card bank-card">
-      <div class="bank-card-header">
-        <div class="bank-logo-area">
-          <div class="bank-logo-icon">KBANK</div>
-          <span class="bank-name-label">ธนาคารกสิกรไทย</span>
+    <!-- 3-Card Compact KPI Strip -->
+    <section class="student-kpi-strip" aria-label="สรุปยอดชำระของฉัน">
+      <article class="s-kpi kpi-due" id="debtSummaryCard">
+        <div class="s-kpi-head">
+          <span class="s-kpi-label" id="debtSummaryTitle">ยอดค้างชำระรวม</span>
+          <span class="s-kpi-dot" aria-hidden="true"></span>
         </div>
-        <span class="bank-card-type">ออมทรัพย์ / Savings</span>
-      </div>
-
-      <div class="bank-card-number-area">
-        <div class="bank-number-label">เลขที่บัญชี / ACCOUNT NUMBER</div>
-        <div class="bank-number-row">
-          <span class="bank-number" id="bankAccountNumber">236-8-55805-5</span>
-          <button type="button" class="btn-copy" id="btnCopyNumber" title="คัดลอกเลขบัญชี">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-            </svg>
-            <span class="copy-tooltip" id="copyTooltip">คัดลอก</span>
-          </button>
+        <div class="s-kpi-val-row">
+          <span class="s-kpi-val" id="debtSummaryAmount">-</span>
+          <button type="button" class="btn-pay-all-quick" id="payAllQuickBtn" style="display:none;">จ่ายเหมาทั้งหมด →</button>
         </div>
-      </div>
+        <div class="s-kpi-sub" id="debtSummarySub">กำลังโหลดข้อมูล...</div>
+      </article>
 
-      <div class="bank-card-holder-area">
-        <div class="bank-holder-label">ชื่อบัญชี / ACCOUNT NAME</div>
-        <div class="bank-holder-name">
-          น.ส. เกวลี ปันทะนะ &nbsp; น.ส. พนัชกร ยอดคง<br>นาย วรกันต์ ปังคานนท์
+      <article class="s-kpi kpi-progress">
+        <div class="s-kpi-head">
+          <span class="s-kpi-label">ความคืบหน้ารายเดือน</span>
+          <span class="s-kpi-dot" aria-hidden="true"></span>
         </div>
-      </div>
-
-      <!-- Thai QR Payment -->
-      <div class="bank-qr-area">
-        <div class="bank-qr-divider"></div>
-        <div class="bank-qr-label">📱 สแกน QR พร้อมเพย์เพื่อโอนเงิน</div>
-        <div class="bank-qr-wrap">
-          <img
-            src="../assets/qr-promptpay.jpg"
-            alt="Thai QR Payment – CPE33"
-            class="bank-qr-img"
-            loading="lazy"
-          >
+        <div class="s-kpi-val" id="kpiPaidRatio">-</div>
+        <div class="s-kpi-track" aria-hidden="true">
+          <div class="s-kpi-fill" id="kpiPaidBarFill" style="width:0%"></div>
         </div>
-        <a
-          href="../assets/qr-promptpay.jpg"
-          download="CPE33-PromptPay-QR.jpg"
-          class="btn-download-qr"
-          id="btnDownloadQr"
-          title="ดาวน์โหลดภาพ QR Code ลงเครื่อง"
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
-          <span id="downloadQrLabel">บันทึกรูป QR Code</span>
-        </a>
-        <div class="bank-qr-hint">รับได้จากทุกธนาคาร · Accepts all banks</div>
-      </div>
-    </div>
+        <div class="s-kpi-sub" id="kpiPaidSub">กำลังคำนวณ...</div>
+      </article>
 
-    <!-- Total Debt Summary Banner -->
-    <div class="card debt-summary-card" id="debtSummaryCard" style="display:none;">
-      <div class="debt-summary-left">
-        <div class="debt-summary-label" id="debtSummaryTitle">สรุปยอดค้างชำระ</div>
-        <div class="debt-summary-sub" id="debtSummarySub"></div>
-      </div>
-      <div class="debt-summary-right">
-        <div class="debt-summary-amount" id="debtSummaryAmount">0.00 บาท</div>
-        <button type="button" class="btn-pay-all-quick" id="payAllQuickBtn" style="display:none;">จ่ายเหมาทั้งหมด →</button>
-      </div>
-    </div>
+      <article class="s-kpi kpi-next">
+        <div class="s-kpi-head">
+          <span class="s-kpi-label">รอบที่ต้องชำระถัดไป</span>
+          <span class="s-kpi-dot" aria-hidden="true"></span>
+        </div>
+        <div class="s-kpi-val s-kpi-val-sm" id="kpiNextMonthTitle">-</div>
+        <div class="s-kpi-sub" id="kpiNextMonthSub">กำลังโหลดข้อมูล...</div>
+      </article>
+    </section>
 
-    <!-- Monthly dues: one row per month an admin has created, with
-         this student's own status for it. -->
-    <div class="card months-card">
-      <h2>ค่าใช้จ่ายรายเดือน (Monthly dues)</h2>
-      <div class="rejected-alert-banner" id="rejectedAlertBanner" style="display:none;" role="alert"></div>
-      <p class="hint" id="monthsHint">กำลังโหลดรายเดือน...</p>
-      <div id="monthsList" class="months-list"></div>
-    </div>
+    <!-- 2-Column Workspace: Left (Upload Form + Monthly Dues) / Right (Sticky Bank & QR) -->
+    <div class="payment-grid">
+      <div class="payment-left-col">
 
-    <!-- Upload Payment Slip Card -->
-    <div class="card upload-card">
-      <h2>แนบหลักฐานการชำระเงิน (Upload Slip)</h2>
-      <p class="hint">เลือกรูปแบบการชำระเงิน แล้วแนบรูปภาพสลิปการโอนเงินจากอุปกรณ์ของคุณ</p>
-
-      <!-- 3 Payment Options -->
-      <div class="payment-options-container">
-        <label class="payment-option-card active" id="optFullLabel">
-          <input type="radio" name="paymentOption" value="full" checked id="optFull">
-          <div class="option-content">
-            <span class="option-title">1. จ่ายเต็มเดือนนี้</span>
-            <span class="option-desc">ชำระเต็มจำนวนสำหรับเดือนที่เลือก</span>
+        <!-- Upload Payment Slip Card -->
+        <article class="card upload-card" id="uploadCard">
+          <div class="section-head">
+            <div>
+              <h2>แนบหลักฐานการชำระเงิน</h2>
+              <p class="hint">เลือกรูปแบบการชำระเงิน แล้วแนบรูปภาพสลิปการโอนเงิน</p>
+            </div>
           </div>
-        </label>
 
-        <label class="payment-option-card" id="optInstallmentLabel">
-          <input type="radio" name="paymentOption" value="installment" id="optInstallment">
-          <div class="option-content">
-            <span class="option-title">2. ผ่อนจ่ายเดือนนี้</span>
-            <span class="option-desc">ระบุจำนวนเงินที่ต้องการผ่อนชำระ</span>
+          <!-- 3 Payment Options -->
+          <div class="payment-options-container" role="radiogroup" aria-label="รูปแบบการชำระเงิน">
+            <label class="payment-option-card" id="optFullLabel">
+              <input type="radio" name="paymentOption" value="full" checked id="optFull">
+              <div class="option-content">
+                <div class="option-title-row">
+                  <span class="option-title">1. จ่ายเต็มเดือนนี้</span>
+                  <span class="option-price-tag" id="optFullPrice"></span>
+                </div>
+                <span class="option-desc">ชำระเต็มจำนวนสำหรับเดือนที่เลือก</span>
+              </div>
+            </label>
+
+            <label class="payment-option-card" id="optInstallmentLabel">
+              <input type="radio" name="paymentOption" value="installment" id="optInstallment">
+              <div class="option-content">
+                <div class="option-title-row">
+                  <span class="option-title">2. ผ่อนจ่ายเดือนนี้</span>
+                </div>
+                <span class="option-desc">ระบุยอดบางส่วนของเดือนที่เลือก</span>
+              </div>
+            </label>
+
+            <label class="payment-option-card" id="optAllLabel">
+              <input type="radio" name="paymentOption" value="all" id="optAll">
+              <div class="option-content">
+                <div class="option-title-row">
+                  <span class="option-title">3. จ่ายเหมาทุกเดือน</span>
+                  <span class="option-price-tag" id="optAllPrice"></span>
+                </div>
+                <span class="option-desc">ปิดยอดค้างชำระทุกเดือนในสลิปเดียว</span>
+              </div>
+            </label>
           </div>
-        </label>
 
-        <label class="payment-option-card" id="optAllLabel">
-          <input type="radio" name="paymentOption" value="all" id="optAll">
-          <div class="option-content">
-            <span class="option-title">3. จ่ายเหมาทุกเดือน</span>
-            <span class="option-desc">รวมยอดค้างชำระทั้งหมดทุกเดือน</span>
+          <!-- Single Month Selector (For Option 1 & Option 2) -->
+          <div class="field-group" id="monthSelectGroup">
+            <label for="monthSelect" class="field-label">เลือกเดือนที่จะชำระ</label>
+            <select id="monthSelect" class="input-field month-select-input" disabled></select>
           </div>
-        </label>
+
+          <!-- Custom Installment Amount Input (For Option 2) -->
+          <div class="field-group" id="installmentGroup" style="display: none;">
+            <div class="installment-label-row">
+              <label for="installmentAmount" class="field-label">จำนวนเงินที่ผ่อนชำระ (บาท)</label>
+              <div class="installment-presets" id="installmentPresets">
+                <button type="button" class="preset-chip" data-ratio="0.5">ครึ่งหนึ่ง (50%)</button>
+                <button type="button" class="preset-chip" data-ratio="1">เต็มจำนวน</button>
+              </div>
+            </div>
+            <span id="installmentHint" class="field-hint">ระบุยอดตั้งแต่ 1 บาทขึ้นไป และไม่เกินยอดค้างชำระของเดือนที่เลือก</span>
+            <input
+              type="number"
+              id="installmentAmount"
+              class="input-field installment-input"
+              placeholder="ระบุจำนวนเงิน เช่น 50"
+              min="1"
+              step="any"
+              aria-describedby="installmentHint"
+              aria-invalid="false"
+              data-error="installmentError"
+              disabled
+            >
+            <div id="installmentError" class="error-msg">
+              <span role="img" aria-label="Error">⚠️</span>
+              <span id="installmentErrorText">กรุณาระบุจำนวนเงินที่ถูกต้อง (มากกว่า 0 และไม่เกินยอดค้างชำระ)</span>
+            </div>
+          </div>
+
+          <!-- Payment Summary Box -->
+          <div class="payment-summary-box" id="paymentSummaryBox">
+            <div class="summary-row">
+              <span>ยอดเงินที่ระบุในสลิปนี้</span>
+              <strong id="summaryPayAmount" class="summary-amount">0.00 บาท</strong>
+            </div>
+            <div class="summary-row summary-sub summary-late" id="summaryLateFeeRow" style="display:none;">
+              <span>รวมค่าปรับล่าช้า (ในยอดนี้)</span>
+              <span id="summaryLateFeeAmount">+0.00 บาท</span>
+            </div>
+            <div class="summary-row summary-sub" id="summaryRemainingRow">
+              <span>ยอดคงเหลือค้างชำระหลังอนุมัติ</span>
+              <span id="summaryRemainingAmount">0.00 บาท</span>
+            </div>
+          </div>
+
+          <!-- Dropzone -->
+          <div class="slip-dropzone" id="slipDropZone">
+            <div class="upload-row">
+              <label for="fileInput" class="btn-choose" id="chooseBtn">📁 เลือกรูปสลิป</label>
+              <input type="file" id="fileInput" class="file-input" accept="image/*" disabled>
+              <span class="file-name" id="fileName">ยังไม่ได้เลือกไฟล์</span>
+            </div>
+            <div class="dropzone-hint">ลากวางรูปสลิป, กดปุ่มเลือกรูป หรือวางจากคลิปบอร์ด (Ctrl+V) · รองรับไฟล์ภาพไม่เกิน 10MB</div>
+          </div>
+
+          <div class="preview-wrap" id="previewWrap">
+            <div class="preview-head">
+              <span class="preview-badge">ตัวอย่างสลิป</span>
+              <button type="button" class="btn-clear-file" id="clearFileBtn">✕ ลบรูป</button>
+            </div>
+            <img class="preview-img" id="previewImg" alt="ตัวอย่างสลิปที่เลือก">
+          </div>
+
+          <button type="button" class="btn-send" id="sendBtn" disabled>ส่งหลักฐานการชำระเงิน</button>
+          <p class="status-text" id="statusText" role="status" aria-live="polite"></p>
+        </article>
+
+        <!-- Monthly Dues List Card -->
+        <article class="card months-card">
+          <div class="section-head">
+            <div>
+              <h2>ค่าใช้จ่ายรายเดือน</h2>
+              <p class="hint" id="monthsHint">กำลังโหลดรายเดือน...</p>
+            </div>
+          </div>
+          <div id="monthsList" class="months-list"></div>
+        </article>
+
       </div>
 
-      <!-- Single Month Selector (For Option 1 & Option 2) -->
-      <div class="upload-row month-select-row" id="monthSelectGroup">
-        <label for="monthSelect" class="month-select-label">เลือกเดือนที่จะชำระ</label>
-        <select id="monthSelect" class="input-field month-select-input" disabled></select>
-      </div>
+      <!-- Right Column: Sticky Bank Card & PromptPay QR -->
+      <aside class="payment-right-col" aria-label="ช่องทางการโอนเงิน">
+        <article class="card bank-card">
+          <div class="bank-card-header">
+            <div class="bank-logo-area">
+              <div class="bank-logo-icon">KBANK</div>
+              <span class="bank-name-label">ธนาคารกสิกรไทย</span>
+            </div>
+            <span class="bank-card-type">ออมทรัพย์ / Savings</span>
+          </div>
 
-      <!-- Custom Installment Amount Input (For Option 2) -->
-      <div class="upload-row installment-input-row" id="installmentGroup" style="display: none;">
-        <label for="installmentAmount" class="month-select-label">จำนวนเงินที่ผ่อนชำระ (บาท)</label>
-        <input type="number" id="installmentAmount" class="input-field" placeholder="ระบุจำนวนเงิน" min="1" step="any" disabled>
-      </div>
+          <div class="bank-card-number-area">
+            <div class="bank-number-label">เลขที่บัญชี / ACCOUNT NUMBER</div>
+            <div class="bank-number-row">
+              <span class="bank-number" id="bankAccountNumber">236-8-55805-5</span>
+              <button type="button" class="btn-copy" id="btnCopyNumber" title="คัดลอกเลขบัญชี" aria-label="คัดลอกเลขบัญชี 236-8-55805-5">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span class="copy-tooltip" id="copyTooltip">คัดลอก</span>
+              </button>
+            </div>
+          </div>
 
-      <!-- Payment Summary Box -->
-      <div class="payment-summary-box" id="paymentSummaryBox">
-        <div class="summary-row">
-          <span>ยอดเงินที่ระบุในสลิปนี้:</span>
-          <strong id="summaryPayAmount" class="summary-amount">0.00 บาท</strong>
-        </div>
-        <div class="summary-row summary-sub summary-late" id="summaryLateFeeRow" style="display:none;">
-          <span>รวมค่าปรับล่าช้า (ในยอดนี้):</span>
-          <span id="summaryLateFeeAmount">+0.00 บาท</span>
-        </div>
-        <div class="summary-row summary-sub" id="summaryRemainingRow">
-          <span>ยอดคงเหลือค้างชำระหลังอนุมัติ:</span>
-          <span id="summaryRemainingAmount">0.00 บาท</span>
-        </div>
-      </div>
+          <div class="bank-card-holder-area">
+            <div class="bank-holder-label">ชื่อบัญชี / ACCOUNT NAME</div>
+            <div class="bank-holder-name">
+              น.ส. เกวลี ปันทะนะ &nbsp; น.ส. พนัชกร ยอดคง<br>นาย วรกันต์ ปังคานนท์
+            </div>
+          </div>
 
-      <div class="slip-dropzone" id="slipDropZone">
-        <div class="upload-row">
-          <label for="fileInput" class="btn-choose">Choose File</label>
-          <input type="file" id="fileInput" class="file-input" accept="image/*" disabled>
-          <span class="file-name" id="fileName">ยังไม่ได้เลือกไฟล์</span>
-        </div>
-        <div class="dropzone-hint">ลากวางรูปสลิป, กดปุ่ม Choose File หรือวางจากคลิปบอร์ด (Ctrl+V)</div>
-      </div>
-
-      <div class="preview-wrap" id="previewWrap">
-        <img class="preview-img" id="previewImg" alt="Selected slip preview">
-      </div>
-
-      <button type="button" class="btn-send" id="sendBtn" disabled>ส่ง (Send)</button>
-      <p class="status-text" id="statusText"></p>
+          <!-- Thai QR Payment -->
+          <div class="bank-qr-area">
+            <div class="bank-qr-divider"></div>
+            <div class="bank-qr-label">📱 สแกน QR พร้อมเพย์เพื่อโอนเงิน</div>
+            <button type="button" class="bank-qr-wrap" id="btnZoomQr" title="กดเพื่อขยายรูป QR Code">
+              <img
+                src="../assets/qr-promptpay.jpg"
+                alt="Thai QR Payment – CPE33"
+                class="bank-qr-img"
+                loading="lazy"
+              >
+              <span class="qr-zoom-hint">🔍 กดเพื่อขยาย</span>
+            </button>
+            <div class="bank-qr-actions">
+              <a
+                href="../assets/qr-promptpay.jpg"
+                download="CPE33-PromptPay-QR.jpg"
+                class="btn-download-qr"
+                id="btnDownloadQr"
+                title="ดาวน์โหลดภาพ QR Code ลงเครื่อง"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                <span id="downloadQrLabel">บันทึกรูป QR Code</span>
+              </a>
+            </div>
+            <div class="bank-qr-hint">รับได้จากทุกธนาคาร · Accepts all banks</div>
+          </div>
+        </article>
+      </aside>
     </div>
   </main>
+
+  <footer class="page-footer">
+    CPE33 Payment System · <a href="../terms.html" class="footer-link">เงื่อนไขการใช้งานและนโยบายความเป็นส่วนตัว</a>
+  </footer>
+
+  <!-- Native <dialog> Lightbox for QR Zoom & Slip Viewing -->
+  <dialog id="mediaLightbox" class="native-dialog media-dialog" closedby="any" aria-labelledby="mediaLightboxTitle">
+    <div class="dialog-header">
+      <div class="dialog-title-wrap">
+        <h2 id="mediaLightboxTitle" class="dialog-title">รูปภาพ</h2>
+        <p id="mediaLightboxSub" class="dialog-sub"></p>
+      </div>
+      <button type="button" id="mediaLightboxClose" class="dialog-close-x" aria-label="ปิด">✕</button>
+    </div>
+    <div class="media-dialog-body">
+      <img id="mediaLightboxImg" src="" alt="รูปภาพขยาย" class="media-dialog-img">
+    </div>
+    <div class="dialog-actions">
+      <a id="mediaLightboxOpenTab" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline-sm" style="display:none;">↗ เปิดรูปเต็ม</a>
+      <button type="button" id="mediaLightboxCloseBtn" class="btn-dialog-cancel">ปิด</button>
+    </div>
+  </dialog>
 
   <script type="module" src="index.js"></script>
 </body>

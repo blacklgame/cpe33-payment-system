@@ -320,6 +320,7 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
     let totalDue = 0;
     let rejectReason = null;
     let approvedAt = null;
+    let hasPartialMonth = false;
 
     if (monthId === "ALL") {
       let sumTarget = 0;
@@ -337,6 +338,9 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
         sumTotalDue += ledger.totalDue;
         sumPaid += ledger.paidAmount;
         sumRemaining += ledger.remainingBalance;
+        if (!ledger.paid && ledger.paidAmount > 0) {
+          hasPartialMonth = true;
+        }
         if (ledger.isOverdue && ledger.daysLate > maxDaysLate) {
           maxDaysLate = ledger.daysLate;
         }
@@ -367,6 +371,7 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
 
       paid = ledger.paid;
       pendingReview = ledger.reviewStatus === "pending";
+      hasPartialMonth = !ledger.paid && ledger.paidAmount > 0;
 
       // Strictly scope slip to THIS month when monthId is a specific month
       slipUrl = monthly?.slipUrl || null;
@@ -405,6 +410,7 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
       paid = false;
       paidAmount = 0;
       remainingBalance = targetAmount;
+      hasPartialMonth = false;
     }
 
     let displayStatus = "unpaid";
@@ -414,7 +420,7 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
       displayStatus = "pending";
     } else if (paid) {
       displayStatus = "paid";
-    } else if (paidAmount > 0) {
+    } else if (hasPartialMonth) {
       displayStatus = "partial";
     } else {
       displayStatus = "unpaid";
@@ -442,6 +448,7 @@ function mapUsersAndPayments(users, payments, monthlyPayments, monthId) {
       totalDue,
       paidAmount,
       remainingBalance,
+      hasPartialMonth,
       amountPaid,
       paymentMode,
       rejectReason,
@@ -1136,7 +1143,7 @@ async function copyTextWithToast(text, successMsg) {
   showToast(successMsg);
 }
 
-function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus, displayStatus, slipUrl, slipPublicId, slipHash, slipMonthId, amount, targetAmount, lateFee, daysLate, totalDue, paidAmount, remainingBalance, amountPaid, paymentMode }, searchTokens = []) {
+function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus, displayStatus, slipUrl, slipPublicId, slipHash, slipMonthId, amount, targetAmount, lateFee, daysLate, totalDue, paidAmount, remainingBalance, hasPartialMonth, amountPaid, paymentMode }, searchTokens = []) {
   const rowStatus = displayStatus || "unpaid";
   const meta = STATUS_META[rowStatus] || STATUS_META.unpaid;
 
@@ -1285,7 +1292,7 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
     paySummary.appendChild(paySub);
   } else if (paidAmount != null && effectiveTotalDue > 0 && paidAmount > 0 && !paid) {
     const pct = Math.min(100, Math.round((paidAmount / effectiveTotalDue) * 100));
-    payMain.classList.add("is-partial");
+    payMain.classList.add(hasPartialMonth ? "is-partial" : "is-unpaid");
     payMain.textContent = `฿${Number(paidAmount).toLocaleString("th-TH")} / ฿${Number(effectiveTotalDue).toLocaleString("th-TH")}`;
     paySub.innerHTML = `${pct}% · ค้าง ฿${Number(remainingBalance || 0).toLocaleString("th-TH")}` +
       (lateFee > 0 ? `<span class="late-fee-tag">+ค่าปรับ ฿${lateFee}</span>` : "");
@@ -1418,14 +1425,16 @@ function buildRow({ index, nuid, name, email, paid, pendingReview, studentStatus
     });
     actions.appendChild(markPaidBtn);
 
-    const editPartialBtn = document.createElement("button");
-    editPartialBtn.type = "button";
-    editPartialBtn.className = "action-btn-edit-partial";
-    editPartialBtn.textContent = "✏️ แก้ไขยอด";
-    editPartialBtn.addEventListener("click", () => {
-      handleStatusChange(nuid, "partial", statusSelect, tr);
-    });
-    actions.appendChild(editPartialBtn);
+    if (hasPartialMonth || currentMonthId !== "ALL") {
+      const editPartialBtn = document.createElement("button");
+      editPartialBtn.type = "button";
+      editPartialBtn.className = "action-btn-edit-partial";
+      editPartialBtn.textContent = "✏️ แก้ไขยอด";
+      editPartialBtn.addEventListener("click", () => {
+        handleStatusChange(nuid, "partial", statusSelect, tr);
+      });
+      actions.appendChild(editPartialBtn);
+    }
 
     const resetBtn = document.createElement("button");
     resetBtn.type = "button";

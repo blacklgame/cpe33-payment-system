@@ -74,6 +74,9 @@ const monthSelect = document.getElementById("monthSelect");
 const monthSelectGroup = document.getElementById("monthSelectGroup");
 const installmentGroup = document.getElementById("installmentGroup");
 const installmentAmountInput = document.getElementById("installmentAmount");
+const installmentHint = document.getElementById("installmentHint");
+const installmentErrorText = document.getElementById("installmentErrorText");
+const installmentPresets = document.getElementById("installmentPresets");
 
 const optFull = document.getElementById("optFull");
 const optInstallment = document.getElementById("optInstallment");
@@ -81,6 +84,8 @@ const optAll = document.getElementById("optAll");
 const optFullLabel = document.getElementById("optFullLabel");
 const optInstallmentLabel = document.getElementById("optInstallmentLabel");
 const optAllLabel = document.getElementById("optAllLabel");
+const optFullPrice = document.getElementById("optFullPrice");
+const optAllPrice = document.getElementById("optAllPrice");
 
 const summaryPayAmount = document.getElementById("summaryPayAmount");
 const summaryLateFeeRow = document.getElementById("summaryLateFeeRow");
@@ -93,6 +98,12 @@ const debtSummaryTitle = document.getElementById("debtSummaryTitle");
 const debtSummarySub = document.getElementById("debtSummarySub");
 const debtSummaryAmount = document.getElementById("debtSummaryAmount");
 const payAllQuickBtn = document.getElementById("payAllQuickBtn");
+const kpiPaidRatio = document.getElementById("kpiPaidRatio");
+const kpiPaidBarFill = document.getElementById("kpiPaidBarFill");
+const kpiPaidSub = document.getElementById("kpiPaidSub");
+const kpiNextMonthCard = document.querySelector(".s-kpi.kpi-next");
+const kpiNextMonthTitle = document.getElementById("kpiNextMonthTitle");
+const kpiNextMonthSub = document.getElementById("kpiNextMonthSub");
 const rejectedAlertBanner = document.getElementById("rejectedAlertBanner");
 
 const slipDropZone = document.getElementById("slipDropZone");
@@ -100,23 +111,173 @@ const fileInput = document.getElementById("fileInput");
 const fileNameLabel = document.getElementById("fileName");
 const previewWrap = document.getElementById("previewWrap");
 const previewImg = document.getElementById("previewImg");
+const clearFileBtn = document.getElementById("clearFileBtn");
 const sendBtn = document.getElementById("sendBtn");
 const statusText = document.getElementById("statusText");
-const chooseBtn = document.querySelector(".btn-choose");
+const chooseBtn = document.getElementById("chooseBtn") || document.querySelector(".btn-choose");
+
+const mediaLightbox = document.getElementById("mediaLightbox");
+const mediaLightboxTitle = document.getElementById("mediaLightboxTitle");
+const mediaLightboxSub = document.getElementById("mediaLightboxSub");
+const mediaLightboxImg = document.getElementById("mediaLightboxImg");
+const mediaLightboxOpenTab = document.getElementById("mediaLightboxOpenTab");
+const mediaLightboxClose = document.getElementById("mediaLightboxClose");
+const mediaLightboxCloseBtn = document.getElementById("mediaLightboxCloseBtn");
+const btnZoomQr = document.getElementById("btnZoomQr");
 
 let selectedFile = null;
 let terminated = false;
 let loadedMonths = [];
 let loadedStatusByMonth = {};
 let payableMonthsList = [];
+let initialMonthQueryHandled = false;
 
 const MONTH_PILL_META = {
-  paid: { label: "จ่ายแล้ว", cls: "pill-paid" },
-  pending: { label: "รอตรวจสอบ", cls: "pill-pending" },
-  unpaid: { label: "ยังไม่จ่าย", cls: "pill-unpaid" },
-  partial: { label: "ผ่อนจ่าย", cls: "pill-partial" },
-  rejected: { label: "ถูกปฏิเสธ", cls: "pill-rejected" }
+  paid: { label: "จ่ายแล้ว", cls: "pill-paid", tone: "tone-paid" },
+  pending: { label: "รอตรวจสอบ", cls: "pill-pending", tone: "tone-pending" },
+  unpaid: { label: "ยังไม่จ่าย", cls: "pill-unpaid", tone: "tone-unpaid" },
+  partial: { label: "ผ่อนจ่าย", cls: "pill-partial", tone: "tone-partial" },
+  rejected: { label: "ถูกปฏิเสธ", cls: "pill-rejected", tone: "tone-rejected" }
 };
+
+/* ── Native <dialog> Lightbox (with Safari closedBy fallback) ── */
+function openMediaLightbox({ title, subtitle, imgSrc, externalUrl }) {
+  if (!mediaLightbox || !mediaLightboxImg) return;
+  if (mediaLightboxTitle) mediaLightboxTitle.textContent = title || "รูปภาพ";
+  if (mediaLightboxSub) mediaLightboxSub.textContent = subtitle || "";
+  mediaLightboxImg.src = imgSrc || "";
+  if (mediaLightboxOpenTab) {
+    if (externalUrl && externalUrl.startsWith("https://")) {
+      mediaLightboxOpenTab.href = externalUrl;
+      mediaLightboxOpenTab.style.display = "inline-flex";
+    } else {
+      mediaLightboxOpenTab.style.display = "none";
+      mediaLightboxOpenTab.href = "#";
+    }
+  }
+  if (typeof mediaLightbox.showModal === "function") {
+    if (!mediaLightbox.open) mediaLightbox.showModal();
+  }
+}
+
+if (mediaLightbox) {
+  if (mediaLightboxClose) mediaLightboxClose.addEventListener("click", () => mediaLightbox.close());
+  if (mediaLightboxCloseBtn) mediaLightboxCloseBtn.addEventListener("click", () => mediaLightbox.close());
+  mediaLightbox.addEventListener("close", () => {
+    if (mediaLightboxImg) mediaLightboxImg.src = "";
+  });
+
+  if (!("closedBy" in HTMLDialogElement.prototype)) {
+    mediaLightbox.addEventListener("click", (event) => {
+      if (event.target !== mediaLightbox) return;
+      const rect = mediaLightbox.getBoundingClientRect();
+      const inside = (
+        rect.top <= event.clientY &&
+        event.clientY <= rect.top + rect.height &&
+        rect.left <= event.clientX &&
+        event.clientX <= rect.left + rect.width
+      );
+      if (!inside) mediaLightbox.close();
+    });
+  }
+}
+
+if (btnZoomQr) {
+  btnZoomQr.addEventListener("click", () => {
+    openMediaLightbox({
+      title: "Thai QR Payment — CPE33",
+      subtitle: "บัญชีธนาคารกสิกรไทย · เลขที่ 236-8-55805-5",
+      imgSrc: "../assets/qr-promptpay.jpg",
+      externalUrl: null
+    });
+  });
+}
+
+/* ── Installment Validation & ARIA Sync ──────────────────────── */
+const supportsUserInvalid = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("selector(:user-invalid)");
+let installmentTouched = false;
+
+function linkFieldError(el, shown) {
+  const errorId = el?.dataset?.error;
+  if (!errorId) return;
+  const ids = (el.getAttribute("aria-describedby") || "")
+    .split(/\s+/)
+    .filter((id) => id && id !== errorId);
+  if (shown) ids.push(errorId);
+  if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
+  else el.removeAttribute("aria-describedby");
+}
+
+function syncInstallmentValidation(forceShow = false) {
+  if (!installmentAmountInput) return;
+  const active = getSelectedPaymentMode() === "installment" && !installmentAmountInput.disabled;
+  installmentAmountInput.required = active;
+
+  if (!active) {
+    installmentAmountInput.classList.remove("user-invalid-fallback");
+    installmentAmountInput.setAttribute("aria-invalid", "false");
+    linkFieldError(installmentAmountInput, false);
+    return;
+  }
+
+  const maxVal = parseFloat(installmentAmountInput.max) || 0;
+  const val = parseFloat(installmentAmountInput.value);
+  const isValid = Number.isFinite(val) && val >= 1 && (maxVal <= 0 || val <= maxVal);
+
+  if (!isValid && installmentErrorText) {
+    if (maxVal > 0 && Number.isFinite(val) && val > maxVal) {
+      installmentErrorText.textContent = `จำนวนเงินต้องไม่เกินยอดค้างชำระ (${maxVal.toLocaleString("th-TH")} บาท)`;
+    } else {
+      installmentErrorText.textContent = "กรุณาระบุจำนวนเงินตั้งแต่ 1 บาทขึ้นไป";
+    }
+  }
+
+  const showInvalid = supportsUserInvalid
+    ? (installmentAmountInput.matches(":user-invalid") || (forceShow && !isValid))
+    : ((installmentTouched || forceShow) && !isValid);
+
+  installmentAmountInput.classList.toggle("user-invalid-fallback", showInvalid && !isValid);
+  installmentAmountInput.setAttribute("aria-invalid", showInvalid && !isValid ? "true" : "false");
+  linkFieldError(installmentAmountInput, showInvalid && !isValid);
+}
+
+if (installmentAmountInput) {
+  installmentAmountInput.addEventListener("blur", () => {
+    installmentTouched = true;
+    syncInstallmentValidation(false);
+  });
+  installmentAmountInput.addEventListener("input", () => {
+    updatePaymentSummary();
+    syncInstallmentValidation(false);
+  });
+}
+
+if (installmentPresets) {
+  installmentPresets.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-ratio]");
+    if (!btn || installmentAmountInput.disabled) return;
+    const ratio = parseFloat(btn.dataset.ratio) || 1;
+    const selectedMonthId = monthSelect.value;
+    const currentMonth = payableMonthsList.find((m) => m.id === selectedMonthId) || payableMonthsList[0];
+    if (!currentMonth) return;
+    const targetAmt = Math.max(1, Math.round(currentMonth.remainingBalance * ratio * 100) / 100);
+    installmentAmountInput.value = String(targetAmt);
+    installmentTouched = true;
+    updatePaymentSummary();
+    syncInstallmentValidation(false);
+  });
+}
+
+function selectMonthForPayment(monthId) {
+  if (!monthId || terminated) return;
+  const found = payableMonthsList.find((m) => m.id === monthId);
+  if (!found) return;
+  if (optFull) optFull.checked = true;
+  monthSelect.value = monthId;
+  updatePaymentOptionUi();
+  const uploadCard = document.getElementById("uploadCard");
+  if (uploadCard) uploadCard.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
 function disableUploadUi(message) {
   monthSelect.disabled = true;
@@ -131,6 +292,7 @@ function disableUploadUi(message) {
     statusText.textContent = message;
     statusText.className = "status-text error";
   }
+  syncInstallmentValidation(false);
 }
 
 function getLedgerInfo(m, statusRecord) {
@@ -138,51 +300,115 @@ function getLedgerInfo(m, statusRecord) {
 }
 
 function renderDebtAndAlerts(months, statusByMonth) {
+  let totalRemaining = 0;
+  let totalLateFee = 0;
+  let totalPaidAmt = 0;
+  let totalDueAll = 0;
+  let paidMonthsCount = 0;
+  let unpaidMonthsCount = 0;
+  let pendingMonthsCount = 0;
+  let nextUnpaidMonth = null;
+
+  const chronological = months.slice().sort((a, b) => a.id.localeCompare(b.id));
+  chronological.forEach((m) => {
+    const ledger = getLedgerInfo(m, statusByMonth[m.id]);
+    totalDueAll += ledger.totalDue;
+    totalPaidAmt += ledger.paidAmount;
+
+    if (ledger.paid) {
+      paidMonthsCount += 1;
+    } else if (ledger.reviewStatus === "pending") {
+      pendingMonthsCount += 1;
+    } else if (ledger.remainingBalance > 0) {
+      unpaidMonthsCount += 1;
+      totalRemaining += ledger.remainingBalance;
+      totalLateFee += ledger.lateFee;
+      if (!nextUnpaidMonth) nextUnpaidMonth = { m, ledger };
+    }
+  });
+
   if (debtSummaryCard) {
-    if (months.length === 0 || terminated) {
-      debtSummaryCard.style.display = "none";
+    if (terminated) {
+      debtSummaryCard.classList.remove("debt-clear", "debt-due", "debt-pending");
+      debtSummaryCard.classList.add("debt-due");
+      debtSummaryTitle.textContent = "สถานะนิสิต: พ้นสภาพ";
+      debtSummaryAmount.textContent = "ระงับการชำระ";
+      debtSummarySub.textContent = "กรุณาติดต่อผู้ดูแลระบบ";
+      if (payAllQuickBtn) payAllQuickBtn.style.display = "none";
+    } else if (months.length === 0) {
+      debtSummaryCard.classList.remove("debt-clear", "debt-due", "debt-pending");
+      debtSummaryTitle.textContent = "ยอดค้างชำระรวม";
+      debtSummaryAmount.textContent = "฿0";
+      debtSummarySub.textContent = "ยังไม่มีรอบเก็บเงินที่เปิดไว้";
+      if (payAllQuickBtn) payAllQuickBtn.style.display = "none";
     } else {
-      let totalRemaining = 0;
-      let totalLateFee = 0;
-      let unpaidMonthsCount = 0;
-      let pendingMonthsCount = 0;
-
-      months.forEach((m) => {
-        const ledger = getLedgerInfo(m, statusByMonth[m.id]);
-        if (!ledger.paid) {
-          if (ledger.reviewStatus === "pending") {
-            pendingMonthsCount += 1;
-          } else if (ledger.remainingBalance > 0) {
-            unpaidMonthsCount += 1;
-            totalRemaining += ledger.remainingBalance;
-            totalLateFee += ledger.lateFee;
-          }
-        }
-      });
-
-      debtSummaryCard.style.display = "flex";
-      debtSummaryCard.classList.remove("debt-clear", "debt-due");
+      debtSummaryCard.classList.remove("debt-clear", "debt-due", "debt-pending");
 
       if (totalRemaining === 0 && pendingMonthsCount === 0) {
         debtSummaryCard.classList.add("debt-clear");
         debtSummaryTitle.textContent = "ชำระครบทุกเดือนแล้ว ✓";
         debtSummarySub.textContent = `ครบทั้ง ${months.length} เดือน ไม่มียอดค้างชำระ`;
-        debtSummaryAmount.textContent = "0.00 บาท";
+        debtSummaryAmount.textContent = "฿0.00";
         if (payAllQuickBtn) payAllQuickBtn.style.display = "none";
       } else if (totalRemaining === 0 && pendingMonthsCount > 0) {
+        debtSummaryCard.classList.add("debt-pending");
         debtSummaryTitle.textContent = "รอตรวจสอบสลิป";
         debtSummarySub.textContent = `มีสลิปรอผู้ดูแลระบบตรวจสอบ ${pendingMonthsCount} เดือน`;
         debtSummaryAmount.textContent = "รออนุมัติ";
         if (payAllQuickBtn) payAllQuickBtn.style.display = "none";
       } else {
         debtSummaryCard.classList.add("debt-due");
-        debtSummaryTitle.textContent = `ค้างชำระทั้งหมด ${unpaidMonthsCount} เดือน`;
+        debtSummaryTitle.textContent = `ค้างชำระ ${unpaidMonthsCount} เดือน`;
         debtSummarySub.textContent = totalLateFee > 0
-          ? `รวมค่าปรับล่าช้า ${totalLateFee.toLocaleString("th-TH")} บาท`
-          : "กรุณาโอนและแนบสลิปด้านล่าง";
-        debtSummaryAmount.textContent = `${totalRemaining.toLocaleString("th-TH", { minimumFractionDigits: 2 })} บาท`;
+          ? `รวมค่าปรับล่าช้า +฿${totalLateFee.toLocaleString("th-TH")}`
+          : "โอนแล้วแนบสลิปด้านล่างได้เลย";
+        debtSummaryAmount.textContent = `฿${totalRemaining.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         if (payAllQuickBtn) payAllQuickBtn.style.display = unpaidMonthsCount > 1 ? "inline-flex" : "none";
       }
+    }
+  }
+
+  if (kpiPaidRatio && kpiPaidBarFill && kpiPaidSub) {
+    if (months.length === 0) {
+      kpiPaidRatio.textContent = "0 / 0 เดือน";
+      kpiPaidBarFill.style.width = "0%";
+      kpiPaidSub.textContent = "ยังไม่มีรอบเก็บเงิน";
+    } else {
+      const pct = Math.round((paidMonthsCount / months.length) * 100);
+      kpiPaidRatio.textContent = `${paidMonthsCount} / ${months.length} เดือน`;
+      kpiPaidBarFill.style.width = `${pct}%`;
+      const parts = [`ชำระแล้ว ฿${totalPaidAmt.toLocaleString("th-TH")}`];
+      if (pendingMonthsCount > 0) parts.push(`รอตรวจ ${pendingMonthsCount} เดือน`);
+      else if (totalDueAll > 0) parts.push(`${pct}% ของทั้งหมด`);
+      kpiPaidSub.textContent = parts.join(" · ");
+    }
+  }
+
+  if (kpiNextMonthTitle && kpiNextMonthSub && kpiNextMonthCard) {
+    kpiNextMonthCard.classList.remove("is-clear", "is-overdue");
+    if (terminated) {
+      kpiNextMonthTitle.textContent = "-";
+      kpiNextMonthSub.textContent = "บัญชีถูกระงับการใช้งาน";
+    } else if (months.length === 0) {
+      kpiNextMonthTitle.textContent = "-";
+      kpiNextMonthSub.textContent = "ยังไม่มีรอบเดือน";
+    } else if (nextUnpaidMonth) {
+      const { m, ledger } = nextUnpaidMonth;
+      kpiNextMonthTitle.textContent = m.label || m.id;
+      const dueStr = ledger.dueDate ? `ครบกำหนด ${formatThaiDate(ledger.dueDate)}` : "ยังไม่ระบุวันครบกำหนด";
+      if (ledger.isOverdue) {
+        kpiNextMonthCard.classList.add("is-overdue");
+        kpiNextMonthSub.textContent = `เลยกำหนด ${ledger.daysLate} วัน (+ค่าปรับ ฿${ledger.lateFee}) · ฿${ledger.remainingBalance.toLocaleString("th-TH")}`;
+      } else {
+        kpiNextMonthSub.textContent = `${dueStr} · ค้าง ฿${ledger.remainingBalance.toLocaleString("th-TH")}`;
+      }
+    } else if (pendingMonthsCount > 0) {
+      kpiNextMonthTitle.textContent = "รอตรวจสอบ";
+      kpiNextMonthSub.textContent = `กำลังรอตรวจสอบสลิป ${pendingMonthsCount} เดือน`;
+    } else {
+      kpiNextMonthCard.classList.add("is-clear");
+      kpiNextMonthTitle.textContent = "ครบทุกเดือนแล้ว ✓";
+      kpiNextMonthSub.textContent = "ไม่มีรายการค้างชำระ";
     }
   }
 
@@ -196,14 +422,32 @@ function renderDebtAndAlerts(months, statusByMonth) {
       rejectedAlertBanner.innerHTML = "";
     } else {
       rejectedAlertBanner.style.display = "flex";
-      rejectedAlertBanner.innerHTML = `
-        <div class="rejected-alert-title">⚠️ สลิปถูกปฏิเสธ (${rejectedList.length} เดือน) — กรุณาตรวจสอบและอัปโหลดใหม่</div>
-        ${rejectedList.map(({ m, rec }) => `
-          <div class="rejected-alert-item">
-            • <strong>${escapeHtml(m.label || m.id)}</strong>${rec.rejectReason ? `: ${escapeHtml(rec.rejectReason)}` : " (ถูกปฏิเสธโดยผู้ดูแลระบบ)"}
-          </div>
-        `).join("")}
-      `;
+      rejectedAlertBanner.innerHTML = "";
+
+      const title = document.createElement("div");
+      title.className = "rejected-alert-title";
+      title.textContent = `⚠️ สลิปถูกปฏิเสธ (${rejectedList.length} เดือน) — กรุณาตรวจสอบและอัปโหลดใหม่`;
+      rejectedAlertBanner.appendChild(title);
+
+      rejectedList.forEach(({ m, rec }) => {
+        const item = document.createElement("div");
+        item.className = "rejected-alert-item";
+
+        const textSpan = document.createElement("span");
+        textSpan.innerHTML = `• <strong>${escapeHtml(m.label || m.id)}</strong>${rec.rejectReason ? `: ${escapeHtml(rec.rejectReason)}` : " (ถูกปฏิเสธโดยผู้ดูแลระบบ)"}`;
+        item.appendChild(textSpan);
+
+        if (!terminated) {
+          const fixBtn = document.createElement("button");
+          fixBtn.type = "button";
+          fixBtn.className = "btn-row-action is-pay";
+          fixBtn.textContent = "อัปโหลดสลิปใหม่ →";
+          fixBtn.addEventListener("click", () => selectMonthForPayment(m.id));
+          item.appendChild(fixBtn);
+        }
+
+        rejectedAlertBanner.appendChild(item);
+      });
     }
   }
 }
@@ -213,7 +457,7 @@ if (payAllQuickBtn) {
     if (optAll && !terminated) {
       optAll.checked = true;
       updatePaymentOptionUi();
-      const uploadCard = document.querySelector(".upload-card");
+      const uploadCard = document.getElementById("uploadCard");
       if (uploadCard) uploadCard.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
@@ -401,25 +645,27 @@ function renderMonthsList(months, statusByMonth) {
     const rec = statusByMonth[m.id];
     const ledger = getLedgerInfo(m, rec);
 
+    let stateKey = "unpaid";
     let labelText = MONTH_PILL_META.unpaid.label;
-    let pillClass = MONTH_PILL_META.unpaid.cls;
 
     if (ledger.paid) {
+      stateKey = "paid";
       labelText = MONTH_PILL_META.paid.label;
-      pillClass = MONTH_PILL_META.paid.cls;
     } else if (ledger.reviewStatus === "pending") {
+      stateKey = "pending";
       labelText = MONTH_PILL_META.pending.label;
-      pillClass = MONTH_PILL_META.pending.cls;
     } else if (ledger.paidAmount > 0) {
+      stateKey = "partial";
       labelText = `ผ่อนชำระแล้ว ${ledger.paidAmount.toLocaleString("th-TH")}/${ledger.totalDue.toLocaleString("th-TH")} บาท`;
-      pillClass = MONTH_PILL_META.partial.cls;
     } else if (ledger.reviewStatus === "rejected") {
+      stateKey = "rejected";
       labelText = MONTH_PILL_META.rejected.label;
-      pillClass = MONTH_PILL_META.rejected.cls;
     }
 
+    const pillMeta = MONTH_PILL_META[stateKey] || MONTH_PILL_META.unpaid;
+
     const row = document.createElement("div");
-    row.className = "month-row";
+    row.className = `month-row ${pillMeta.tone}`;
 
     const dueLabel = ledger.dueDate && !ledger.paid ? ` · ครบกำหนด ${escapeHtml(formatThaiDate(ledger.dueDate))}` : "";
     const lateBadge = ledger.lateFee > 0
@@ -434,16 +680,46 @@ function renderMonthsList(months, statusByMonth) {
     }
 
     const left = document.createElement("div");
+    left.className = "month-row-left";
     left.innerHTML = `<div class="month-row-label">${escapeHtml(m.label || m.id)}${lateBadge}</div>` +
       `<div class="month-row-amount">ต้องชำระ: ${ledger.totalDue.toLocaleString("th-TH")} บาท (คงเหลือ: ${ledger.remainingBalance.toLocaleString("th-TH")} บาท)${dueLabel}</div>` +
       extraNoteHtml;
     row.appendChild(left);
 
-    const pill = document.createElement("span");
-    pill.className = `month-row-pill ${pillClass}`;
-    pill.textContent = labelText;
-    row.appendChild(pill);
+    const right = document.createElement("div");
+    right.className = "month-row-right";
 
+    if (rec?.slipUrl && rec.slipUrl.startsWith("https://")) {
+      const slipBtn = document.createElement("button");
+      slipBtn.type = "button";
+      slipBtn.className = "btn-row-action";
+      slipBtn.textContent = "🖼 ดูสลิป";
+      slipBtn.addEventListener("click", () => {
+        openMediaLightbox({
+          title: `สลิป — ${m.label || m.id}`,
+          subtitle: `สถานะ: ${labelText}`,
+          imgSrc: rec.slipUrl,
+          externalUrl: rec.slipUrl
+        });
+      });
+      right.appendChild(slipBtn);
+    }
+
+    if (!terminated && !ledger.paid && ledger.reviewStatus !== "pending" && ledger.remainingBalance > 0) {
+      const payBtn = document.createElement("button");
+      payBtn.type = "button";
+      payBtn.className = "btn-row-action is-pay";
+      payBtn.textContent = "เลือกชำระ";
+      payBtn.addEventListener("click", () => selectMonthForPayment(m.id));
+      right.appendChild(payBtn);
+    }
+
+    const pill = document.createElement("span");
+    pill.className = `month-row-pill ${pillMeta.cls}`;
+    pill.textContent = labelText;
+    right.appendChild(pill);
+
+    row.appendChild(right);
     monthsList.appendChild(row);
   });
 }
@@ -478,6 +754,17 @@ function populateMonthPicker(months, statusByMonth) {
     monthSelect.appendChild(opt);
   });
 
+  if (!initialMonthQueryHandled) {
+    initialMonthQueryHandled = true;
+    try {
+      const requestedMonth = new URLSearchParams(window.location.search).get("month");
+      if (requestedMonth && payableMonthsList.some((m) => m.id === requestedMonth)) {
+        monthSelect.value = requestedMonth;
+        if (optFull) optFull.checked = true;
+      }
+    } catch (_) {}
+  }
+
   monthSelect.disabled = false;
   installmentAmountInput.disabled = false;
   fileInput.disabled = false;
@@ -486,7 +773,7 @@ function populateMonthPicker(months, statusByMonth) {
     chooseBtn.style.opacity = "";
   }
 
-  updatePaymentSummary();
+  updatePaymentOptionUi();
 }
 
 function getSelectedPaymentMode() {
@@ -514,6 +801,7 @@ function updatePaymentOptionUi() {
   }
 
   updatePaymentSummary();
+  syncInstallmentValidation(false);
 }
 
 function updatePaymentSummary() {
@@ -526,11 +814,28 @@ function updatePaymentSummary() {
     summaryPayAmount.textContent = "0.00 บาท";
     summaryRemainingAmount.textContent = "0.00 บาท";
     if (summaryLateFeeRow) summaryLateFeeRow.style.display = "none";
+    if (optFullPrice) optFullPrice.textContent = "";
+    if (optAllPrice) optAllPrice.textContent = "";
     return;
   }
 
   const selectedMonthId = monthSelect.value;
   const currentMonth = payableMonthsList.find((m) => m.id === selectedMonthId) || payableMonthsList[0];
+  const allTotal = payableMonthsList.reduce((sum, m) => sum + m.remainingBalance, 0);
+
+  if (optFullPrice && currentMonth) {
+    optFullPrice.textContent = `฿${currentMonth.remainingBalance.toLocaleString("th-TH")}`;
+  }
+  if (optAllPrice) {
+    optAllPrice.textContent = `฿${allTotal.toLocaleString("th-TH")}`;
+  }
+
+  if (installmentAmountInput && currentMonth) {
+    installmentAmountInput.max = String(currentMonth.remainingBalance);
+    if (installmentHint) {
+      installmentHint.textContent = `ระบุได้ตั้งแต่ 1 ถึง ${currentMonth.remainingBalance.toLocaleString("th-TH")} บาท (${currentMonth.label || currentMonth.id})`;
+    }
+  }
 
   if (mode === "full") {
     payAmount = currentMonth ? currentMonth.remainingBalance : 0;
@@ -545,7 +850,7 @@ function updatePaymentSummary() {
     remainingAmount = Math.max(0, targetRem - payAmount);
     summaryRemainingRow.style.display = "flex";
   } else if (mode === "all") {
-    payAmount = payableMonthsList.reduce((sum, m) => sum + m.remainingBalance, 0);
+    payAmount = allTotal;
     relevantLateFee = payableMonthsList.reduce((sum, m) => sum + (m.lateFee || 0), 0);
     remainingAmount = 0;
     summaryRemainingRow.style.display = "flex";
@@ -568,8 +873,10 @@ function updatePaymentSummary() {
   radio.addEventListener("change", updatePaymentOptionUi);
 });
 
-monthSelect.addEventListener("change", updatePaymentSummary);
-installmentAmountInput.addEventListener("input", updatePaymentSummary);
+monthSelect.addEventListener("change", () => {
+  updatePaymentSummary();
+  syncInstallmentValidation(false);
+});
 
 if (user) {
   (async () => {
@@ -586,8 +893,10 @@ function handleSelectedFile(file) {
 
   if (!file) {
     selectedFile = null;
+    fileInput.value = "";
     fileNameLabel.textContent = "ยังไม่ได้เลือกไฟล์";
     previewWrap.classList.remove("show");
+    previewImg.removeAttribute("src");
     sendBtn.disabled = true;
     return;
   }
@@ -625,6 +934,12 @@ function handleSelectedFile(file) {
     previewWrap.classList.add("show");
   };
   reader.readAsDataURL(file);
+}
+
+if (clearFileBtn) {
+  clearFileBtn.addEventListener("click", () => {
+    handleSelectedFile(null);
+  });
 }
 
 async function compressSlipImage(file) {
@@ -753,14 +1068,14 @@ sendBtn.addEventListener("click", async () => {
   if (mode === "full") {
     amountPaid = selectedMonth.remainingBalance;
   } else if (mode === "installment") {
+    installmentTouched = true;
     amountPaid = parseFloat(installmentAmountInput.value) || 0;
-    if (amountPaid <= 0) {
-      statusText.textContent = "กรุณาระบุจำนวนเงินผ่อนชำระที่ถูกต้อง (มากกว่า 0 บาท)";
-      statusText.className = "status-text error";
-      return;
-    }
-    if (amountPaid > selectedMonth.remainingBalance) {
-      statusText.textContent = `จำนวนเงินผ่อนชำระต้องไม่เกินยอดค้างชำระ (${selectedMonth.remainingBalance} บาท)`;
+    if (amountPaid <= 0 || amountPaid > selectedMonth.remainingBalance) {
+      syncInstallmentValidation(true);
+      installmentAmountInput.focus();
+      statusText.textContent = amountPaid <= 0
+        ? "กรุณาระบุจำนวนเงินผ่อนชำระที่ถูกต้อง (มากกว่า 0 บาท)"
+        : `จำนวนเงินผ่อนชำระต้องไม่เกินยอดค้างชำระ (${selectedMonth.remainingBalance} บาท)`;
       statusText.className = "status-text error";
       return;
     }
@@ -888,9 +1203,11 @@ sendBtn.addEventListener("click", async () => {
 
     fileInput.value = "";
     installmentAmountInput.value = "";
+    installmentTouched = false;
     selectedFile = null;
     fileNameLabel.textContent = "ยังไม่ได้เลือกไฟล์";
     previewWrap.classList.remove("show");
+    previewImg.removeAttribute("src");
     await loadMonthsAndStatus();
   } catch (err) {
     console.error("Upload failed:", err);
@@ -899,7 +1216,7 @@ sendBtn.addEventListener("click", async () => {
       : "อัปโหลดไม่สำเร็จ กรุณาลองใหม่อีกครั้ง";
     statusText.className = "status-text error";
   } finally {
-    sendBtn.textContent = "ส่ง (Send)";
+    sendBtn.textContent = "ส่งหลักฐานการชำระเงิน";
     sendBtn.disabled = !selectedFile || terminated || payableMonthsList.length === 0;
   }
 });

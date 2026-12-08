@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <script src="../theme-init.js"></script>
   <script defer src="/_vercel/insights/script.js"></script>
-  <title>Stat - Payment Status</title>
+  <title>สถานะของฉัน — CPE33</title>
   <!-- Google Fonts: Inter & Noto Sans Thai -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,59 +37,87 @@
   <script src="../nav-toggle.js"></script>
 
   <!-- Main Content -->
-  <main>
-    <div class="page-title">
-      <h1>สถานะของฉัน</h1>
-      <p class="page-subtitle" id="greeting">กำลังโหลดข้อมูล...</p>
-    </div>
+  <main class="stats-main">
+    <section class="stats-header">
+      <div class="stats-header-left">
+        <h1>📊 สถานะของฉัน</h1>
+        <p class="page-subtitle" id="greeting">กำลังโหลดข้อมูล...</p>
+      </div>
+      <div class="stats-header-actions">
+        <a href="../logined/index.html" class="btn-stats-primary" id="headerActionBtn">💳 ไปหน้าชำระเงิน</a>
+      </div>
+    </section>
 
     <div class="cohort-announcement" id="cohortAnnouncementBanner" style="display:none;" role="status"></div>
+    <div class="rejected-alert-banner" id="rejectedAlertBanner" style="display:none;" role="alert"></div>
 
-    <!-- Main status card: color-coded left border + big pill,
-         mirrors the admin dashboard's card language so the same
-         status always looks the same everywhere. -->
-    <div class="status-card" id="statusCard">
-      <div class="status-card-top">
-        <span class="status-pill" id="statusBadge">-</span>
-      </div>
-
-      <div class="profile-block">
-        <div class="avatar-placeholder"></div>
+    <!-- Main Status Hero Card -->
+    <article class="status-card" id="statusCard">
+      <div class="hero-left">
+        <div class="avatar-placeholder" id="userAvatar"></div>
         <div class="profile-text">
-          <div class="user-name" id="userName">-</div>
+          <div class="profile-name-row">
+            <span class="user-name" id="userName">-</span>
+            <span class="nuid-badge" id="detailNuidBadge">รหัสนิสิต: -</span>
+          </div>
           <div class="user-email" id="userEmail">-</div>
+          <div class="status-note" id="statusNote">กำลังตรวจสอบสถานะการชำระเงิน...</div>
         </div>
       </div>
 
-      <div class="status-note" id="statusNote"></div>
+      <div class="hero-right">
+        <span class="status-pill" id="statusBadge">-</span>
+        <div class="hero-actions">
+          <a href="../logined/index.html" class="hero-btn hero-btn-pay" id="payNowBtn" style="display:none;">ชำระเงินเลย →</a>
+          <button type="button" class="hero-btn hero-btn-slip" id="slipLink" style="display:none;">🖼 ดูสลิปล่าสุด</button>
+        </div>
+      </div>
+    </article>
 
-      <a href="#" target="_blank" rel="noopener" class="slip-link" id="slipLink">ดูสลิปที่อัปโหลด</a>
-    </div>
+    <!-- 4-Card Modern KPI Strip -->
+    <section class="stats-kpi-strip" id="detailGrid" aria-label="สรุปสถิติการชำระเงิน">
+      <article class="s-kpi kpi-due" id="kpiDueCard">
+        <div class="s-kpi-head">
+          <span class="s-kpi-label">ยอดค้างชำระรวม</span>
+          <span class="s-kpi-dot" aria-hidden="true"></span>
+        </div>
+        <div class="s-kpi-val" id="detailRemaining">-</div>
+        <div class="s-kpi-sub" id="detailRemainingSub">กำลังคำนวณ...</div>
+      </article>
 
-    <div class="rejected-alert-banner" id="rejectedAlertBanner" style="display:none;" role="alert"></div>
+      <article class="s-kpi kpi-paid-amt">
+        <div class="s-kpi-head">
+          <span class="s-kpi-label">ชำระแล้วทั้งหมด</span>
+          <span class="s-kpi-dot" aria-hidden="true"></span>
+        </div>
+        <div class="s-kpi-val" id="detailTotalPaid">-</div>
+        <div class="s-kpi-sub" id="detailTotalPaidSub">กำลังคำนวณ...</div>
+      </article>
 
-    <!-- Quick-glance detail tiles, admin-dashboard-style. -->
-    <div class="detail-grid" id="detailGrid">
-      <div class="detail-tile">
-        <div class="detail-label">รหัสนิสิต</div>
-        <div class="detail-value" id="detailNuid">-</div>
-      </div>
-      <div class="detail-tile">
-        <div class="detail-label">สถานะการชำระเงิน</div>
-        <div class="detail-value" id="detailPaid">-</div>
-      </div>
-      <div class="detail-tile">
-        <div class="detail-label">ยอดค้างชำระรวม</div>
-        <div class="detail-value" id="detailRemaining">-</div>
-      </div>
-      <div class="detail-tile">
-        <div class="detail-label">สถานะนิสิต</div>
-        <div class="detail-value" id="detailStudentStatus">-</div>
-      </div>
-    </div>
+      <article class="s-kpi kpi-months">
+        <div class="s-kpi-head">
+          <span class="s-kpi-label">ความคืบหน้ารายเดือน</span>
+          <span class="s-kpi-dot" aria-hidden="true"></span>
+        </div>
+        <div class="s-kpi-val" id="detailPaid">-</div>
+        <div class="s-kpi-track" aria-hidden="true">
+          <div class="s-kpi-fill" id="detailPaidBarFill" style="width:0%"></div>
+        </div>
+        <div class="s-kpi-sub" id="detailPaidSub">กำลังโหลด...</div>
+      </article>
+
+      <article class="s-kpi kpi-student" id="kpiStudentCard">
+        <div class="s-kpi-head">
+          <span class="s-kpi-label">สถานะนิสิต</span>
+          <span class="s-kpi-dot" aria-hidden="true"></span>
+        </div>
+        <div class="s-kpi-val" id="detailStudentStatus">-</div>
+        <div class="s-kpi-sub" id="detailNuid">รหัสนิสิต -</div>
+      </article>
+    </section>
 
     <!-- Batch progress bar: live cohort payment stats across all active students -->
-    <div class="batch-progress-card" id="batchProgressCard" style="display:none;">
+    <section class="batch-progress-card" id="batchProgressCard" style="display:none;" aria-label="ความคืบหน้าของรุ่น">
       <div class="batch-progress-header">
         <div class="batch-progress-title-wrap">
           <span class="batch-progress-title" id="batchProgressTitle">📊 ความคืบหน้าของรุ่น</span>
@@ -104,15 +132,47 @@
       </div>
       <div class="batch-progress-sub" id="batchProgressSub">กำลังโหลด...</div>
       <div class="batch-progress-breakdown" id="batchProgressBreakdown"></div>
-    </div>
-    <!-- Per-month breakdown: one row per billing month an admin has
-         created, with this student's own status/slip for it. -->
-    <div class="months-section">
-      <h2>รายเดือน</h2>
-      <p class="page-subtitle" id="monthsHint" style="margin-top:-6px;">กำลังโหลดข้อมูล...</p>
-      <div id="monthsList" class="months-list"></div>
-    </div>
+    </section>
+
+    <!-- Per-month breakdown -->
+    <section class="months-section" aria-label="ประวัติรายเดือน">
+      <div class="months-section-head">
+        <div>
+          <h2>ประวัติรายเดือน</h2>
+          <p class="page-subtitle" id="monthsHint">กำลังโหลดข้อมูล...</p>
+        </div>
+      </div>
+
+      <div class="months-filter-toolbar" id="monthsFilterToolbar" style="display:none;">
+        <div id="statsYearTabs" class="year-tabs-container stats-year-tabs"></div>
+        <div id="statsStatusFilterTabs" class="status-filter-pills" role="group" aria-label="กรองตามสถานะเดือน"></div>
+      </div>
+
+      <div id="monthsList" class="months-grid"></div>
+    </section>
   </main>
+
+  <footer class="page-footer">
+    CPE33 Payment System · <a href="../terms.html" class="footer-link">เงื่อนไขการใช้งานและนโยบายความเป็นส่วนตัว</a>
+  </footer>
+
+  <!-- Native <dialog> Slip Viewer -->
+  <dialog id="slipLightbox" class="native-dialog media-dialog" closedby="any" aria-labelledby="slipLightboxTitle">
+    <div class="dialog-header">
+      <div class="dialog-title-wrap">
+        <h2 id="slipLightboxTitle" class="dialog-title">หลักฐานการชำระเงิน</h2>
+        <p id="slipLightboxSub" class="dialog-sub"></p>
+      </div>
+      <button type="button" id="slipLightboxClose" class="dialog-close-x" aria-label="ปิด">✕</button>
+    </div>
+    <div class="media-dialog-body">
+      <img id="slipLightboxImg" src="" alt="สลิปการโอนเงิน" class="media-dialog-img">
+    </div>
+    <div class="dialog-actions">
+      <a id="slipLightboxOpenTab" href="#" target="_blank" rel="noopener noreferrer" class="btn-outline-sm">↗ เปิดรูปเต็ม</a>
+      <button type="button" id="slipLightboxCloseBtn" class="btn-dialog-cancel">ปิด</button>
+    </div>
+  </dialog>
 
   <script type="module" src="index.js"></script>
 </body>
