@@ -1,10 +1,8 @@
 node_modules/
 .DS_Store
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+Thumbs.db
+.env*
+!.env.example
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -14,17 +12,18 @@ yarn-error.log*
 # Roster PII (names/emails/Nu IDs) -- used only by scripts/seed-users.js,
 # never deployed. Keep your own local copy; don't commit it.
 scripts/roster-data.json
-serviceAccountKey.json
 
-# Real admin emails -- set ADMIN_EMAILS in Vercel's env vars instead
-# (see api/_lib/admins.js). This file is now only a local-dev fallback
-# if you don't want to set the env var on your own machine; don't put
-# real @nu.ac.th admin addresses in a committed file. Commit
-# config/admin-emails.example.json (placeholder values) instead.
+# Legacy local admin list (admins are managed via Firestore "admins"
+# collection or ADMIN_EMAILS env var in api/_lib/admins.js; kept ignored for safety)
 config/admin-emails.json
 
 # Vercel deployment & CLI metadata
 .vercel/
+
+# Firebase CLI & emulator artifacts
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
 
 # IDE & Editor settings
 .vscode/
@@ -36,6 +35,9 @@ config/admin-emails.json
 *.pem
 *.key
 *.crt
+*.p12
+*.pfx
 serviceAccountKey*.json
+*firebase-adminsdk*.json
 
 

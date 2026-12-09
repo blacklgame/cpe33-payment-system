@@ -2,6 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Only roster-verified students signed in with a server-minted custom token (uid == nuid)
+    function isRosterStudent() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'custom';
+    }
+
     // 1. Default deny all reads and writes across the entire database
     match /{document=**} {
       allow read, write: if false;
@@ -12,22 +18,23 @@ service cloud.firestore {
     match /admins/{document=**} { allow read, write: if false; }
     match /events/{document=**} { allow read, write: if false; }
     match /auditLog/{document=**} { allow read, write: if false; }
+    match /settings/{document=**} { allow read, write: if false; }
 
     // 3. Owner-only payment records (Authenticated student can only read their own document)
     match /payments/{nuid} {
-      allow read: if request.auth != null && request.auth.uid == nuid;
+      allow get: if isRosterStudent() && request.auth.uid == nuid;
       allow write: if false;
 
       // Subcollection for per-month payment slip details
       match /months/{monthId} {
-        allow read: if request.auth != null && request.auth.uid == nuid;
+        allow read: if isRosterStudent() && request.auth.uid == nuid;
         allow write: if false;
       }
     }
 
-    // 4. Billing period metadata (Any authenticated user can read active months)
+    // 4. Billing period metadata (Roster-verified students can read active months)
     match /months/{monthId} {
-      allow read: if request.auth != null;
+      allow read: if isRosterStudent();
       allow write: if false;
     }
   }
