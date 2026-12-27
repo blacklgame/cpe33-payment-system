@@ -1,5 +1,9 @@
 {
   "outputDirectory": "public",
+  "redirects": [
+    { "source": "/logined", "destination": "/student/", "permanent": true },
+    { "source": "/logined/:path*", "destination": "/student/:path*", "permanent": true }
+  ],
   "headers": [
     {
       "source": "/(.*)",

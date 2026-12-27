@@ -48,7 +48,7 @@ Built for 24/7 operation on **Vercel** (strictly 11 Serverless Functions under t
 
 ### 🧾 5. Multi-Photo Receipts & Interactive Lightbox Viewer
 - **Multi-Receipt Attachments**: Admins can attach multiple receipts (JPG/PNG/WEBP up to 10MB) per income or expense transaction via drag & drop, with automatic Cloudinary cleanup on deletion/edit.
-- **Interactive Lightbox (`/admin/event-detail.html` & `/logined/events.html`)**: Includes ↺/↻ 90° rotation, ➕/➖ zoom (50%–300%), thumbnail strip navigation, full-resolution tab link, keyboard shortcuts, and mobile swipe gestures.
+- **Interactive Lightbox (`/admin/event-detail.html` & `/student/events.html`)**: Includes ↺/↻ 90° rotation, ➕/➖ zoom (50%–300%), thumbnail strip navigation, full-resolution tab link, keyboard shortcuts, and mobile swipe gestures.
 
 ### 🛡️ 6. Admin Dashboard, Filters & Exports
 - **"จ่ายทุกเดือน (รวมทุกเดือน)" & Per-Month Views**: Review combined summaries or scope actions to a specific billing month.
@@ -75,7 +75,7 @@ Built for 24/7 operation on **Vercel** (strictly 11 Serverless Functions under t
 | <kbd>Esc</kbd> | **Close** Fast Review mode |
 | **Swipe Left / Right** | *(Mobile)* Flip between pending slips |
 
-### 🖼️ Receipt Lightbox Viewer (`/admin/event-detail.html` & `/logined/events.html`)
+### 🖼️ Receipt Lightbox Viewer (`/admin/event-detail.html` & `/student/events.html`)
 | Input | Action |
 |---|---|
 | <kbd>←</kbd> / <kbd>→</kbd> | **Previous / Next** receipt photo |
@@ -130,11 +130,11 @@ Built for 24/7 operation on **Vercel** (strictly 11 Serverless Functions under t
                                  │ /api/*
                                  ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│            Vercel Serverless Functions (Node.js - 10/12)        │
+│            Vercel Serverless Functions (Node.js - 11/12)        │
 │                                                                 │
 │  - submit-slip.js      - sign-upload.js      - mint-session.js │
 │  - approve-slip.js     - delete-slip.js     - list-data.js    │
-│  - create-month.js     - set-status.js                          │
+│  - create-month.js     - set-status.js      - manage.js       │
 │  - events-api.js       - events/list.js                         │
 └────────────────┬────────────────────────────────┬───────────────┘
                  │                                │

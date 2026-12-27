@@ -1,6 +1,6 @@
 /* ------------------------------------------------------------
    Admin System Management Page:
-   - Pinned cohort announcement banner (/logined & /stats)
+   - Pinned cohort announcement banner (/student & /stats)
    - Student roster add / edit / delete (uses native <dialog>)
    - Admin handover allowlist add / remove
 ------------------------------------------------------------ */
@@ -58,13 +58,15 @@ const sfEmail = document.getElementById("sfEmail");
 const sfError = document.getElementById("sfError");
 const sfSubmitBtn = document.getElementById("sfSubmitBtn");
 
+const OWNER_EMAIL = "natthaphatb69@nu.ac.th";
 let currentAdminUser = null;
 let everLoaded = false;
 let overviewState = {
   users: [],
   admins: [],
   announcement: null,
-  currentAdminEmail: ""
+  currentAdminEmail: "",
+  ownerEmail: OWNER_EMAIL
 };
 
 let toastTimer = null;
@@ -184,7 +186,8 @@ async function loadOverview() {
       users: Array.isArray(data.users) ? data.users : [],
       admins: Array.isArray(data.admins) ? data.admins : [],
       announcement: data.announcement || null,
-      currentAdminEmail: String(data.currentAdminEmail || currentAdminUser?.email || "").toLowerCase()
+      currentAdminEmail: String(data.currentAdminEmail || currentAdminUser?.email || "").toLowerCase(),
+      ownerEmail: String(data.ownerEmail || OWNER_EMAIL).toLowerCase()
     };
 
     loadingText.style.display = "none";
@@ -426,7 +429,7 @@ studentForm?.addEventListener("submit", async (e) => {
     if (idx >= 0) {
       overviewState.users[idx] = { ...overviewState.users[idx], ...saved };
     } else {
-      overviewState.users.push({ ...saved, stat: "" });
+      overviewState.users.push({ ...saved });
       overviewState.users.sort((a, b) => a.id.localeCompare(b.id));
     }
 
@@ -451,26 +454,40 @@ function renderAdmins() {
     return;
   }
 
-  overviewState.admins.forEach((adm) => {
+  const ownerEmail = overviewState.ownerEmail || OWNER_EMAIL;
+  const sortedAdmins = overviewState.admins.slice().sort((a, b) => {
+    const aOwner = !!(a.isOwner || a.email === ownerEmail);
+    const bOwner = !!(b.isOwner || b.email === ownerEmail);
+    if (aOwner !== bOwner) return aOwner ? -1 : 1;
+    return a.email.localeCompare(b.email);
+  });
+
+  sortedAdmins.forEach((adm) => {
+    const isOwner = !!(adm.isOwner || adm.email === ownerEmail);
     const isSelf = adm.email === overviewState.currentAdminEmail;
     const item = document.createElement("div");
-    item.className = "admin-item";
+    item.className = isOwner ? "admin-item admin-item-owner" : "admin-item";
 
     const addedDate = adm.addedAt
       ? new Date(adm.addedAt).toLocaleDateString("th-TH", { timeZone: "Asia/Bangkok" })
       : "ค่าเริ่มต้นระบบ";
 
+    const metaText = isOwner
+      ? "ปกป้องถาวร · ไม่สามารถถอดสิทธิ์ได้"
+      : `เพิ่มเมื่อ ${escapeHtml(addedDate)}${adm.addedBy ? ` · โดย ${escapeHtml(adm.addedBy)}` : ""}`;
+
     item.innerHTML = `
       <div class="admin-item-info">
         <div class="admin-item-email">
           ${escapeHtml(adm.email)}
+          ${isOwner ? `<span class="owner-badge">👑 ผู้ดูแลสูงสุด</span>` : ""}
           ${isSelf ? `<span class="self-badge">บัญชีของคุณ</span>` : ""}
         </div>
-        <div class="admin-item-meta">เพิ่มเมื่อ ${escapeHtml(addedDate)}${adm.addedBy ? ` · โดย ${escapeHtml(adm.addedBy)}` : ""}</div>
+        <div class="admin-item-meta">${metaText}</div>
       </div>
     `;
 
-    if (!isSelf) {
+    if (!isOwner && !isSelf) {
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "btn-row-del";
@@ -484,6 +501,10 @@ function renderAdmins() {
 }
 
 async function handleRemoveAdmin(email) {
+  if (email === (overviewState.ownerEmail || OWNER_EMAIL)) {
+    alert("ไม่สามารถถอดสิทธิ์ผู้ดูแลสูงสุด (Owner) ออกจากระบบได้");
+    return;
+  }
   if (!confirm(`ยืนยันการถอดสิทธิ์ผู้ดูแลระบบของ "${email}" ?`)) return;
   try {
     const res = await authorizedApi("POST", "/api/admin/manage", {

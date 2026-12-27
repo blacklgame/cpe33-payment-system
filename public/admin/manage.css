@@ -346,6 +346,23 @@
   color: var(--text-dim);
 }
 
+.admin-item-owner {
+  border-color: color-mix(in oklab, var(--warn) 50%, transparent);
+  background: color-mix(in oklab, var(--warn-soft) 45%, var(--bg-elevated));
+}
+
+.owner-badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  border: 1px solid color-mix(in oklab, var(--warn) 45%, transparent);
+  margin-left: 6px;
+}
+
 .self-badge {
   display: inline-block;
   font-size: 0.7rem;

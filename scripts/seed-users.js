@@ -43,9 +43,18 @@ if (fs.existsSync(keyPath)) {
   admin.initializeApp({
     credential: admin.credential.cert(require(keyPath)),
   });
+} else if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
+  console.log("Using FIREBASE_SERVICE_ACCOUNT_BASE64 for authentication.");
+  const saJson = Buffer.from(
+    process.env.FIREBASE_SERVICE_ACCOUNT_BASE64,
+    "base64"
+  ).toString("utf8");
+  admin.initializeApp({
+    credential: admin.credential.cert(JSON.parse(saJson)),
+  });
 } else {
   console.log(
-    "No serviceAccountKey.json found -- falling back to Application " +
+    "No serviceAccountKey.json or FIREBASE_SERVICE_ACCOUNT_BASE64 found -- falling back to Application " +
     "Default Credentials. If this fails, run:\n" +
     "  gcloud auth application-default login\n" +
     "first. See the comment at the top of this file for full setup."
@@ -83,7 +92,7 @@ async function main() {
         name: u.name,
         email: u.email,
         stat: u.stat,
-      });
+      }, { merge: true });
     });
 
     await batch.commit();
@@ -97,9 +106,7 @@ async function main() {
   console.log("`allow write: if false;` since this script doesn't need it.");
 }
 
-main()
-  .catch((err) => {
-    console.error("Seed failed:", err);
-    process.exit(1);
-  })
-  .finally(() => process.exit(0));
+main().catch((err) => {
+  console.error("Seed failed:", err);
+  process.exit(1);
+});

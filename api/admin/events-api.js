@@ -429,7 +429,10 @@ module.exports = async function handler(req, res) {
         const txRef = eventRef.collection("transactions").doc(txId);
 
         let finalTotalAmount = 0;
-        const publicIdsToDestroy = Array.isArray(deletedPublicIds) ? [...deletedPublicIds] : [];
+        const eventPrefix = `events/${eventId}/receipts/`;
+        const publicIdsToDestroy = Array.isArray(deletedPublicIds)
+          ? deletedPublicIds.filter((id) => typeof id === "string" && id.startsWith(eventPrefix))
+          : [];
 
         await db.runTransaction(async (transaction) => {
           const eventSnap = await transaction.get(eventRef);
@@ -516,7 +519,7 @@ module.exports = async function handler(req, res) {
           });
         });
 
-        for (const pId of publicIdsToDestroy) {
+        for (const pId of new Set(publicIdsToDestroy)) {
           try {
             await cloudinary.uploader.destroy(pId, { resource_type: "image" });
           } catch (cErr) {
@@ -553,10 +556,12 @@ module.exports = async function handler(req, res) {
 
         const eventName = snap.data().name || eventId;
         const txSnap = await eventRef.collection("transactions").get();
-        const batch = db.batch();
         const publicIdsToDestroy = [];
+        const chunkSize = 450; // Firestore batch limit is 500
+        let batch = db.batch();
+        let batchOps = 0;
 
-        txSnap.docs.forEach((doc) => {
+        for (const doc of txSnap.docs) {
           const tData = doc.data();
           if (tData.receiptPublicId) {
             publicIdsToDestroy.push(tData.receiptPublicId);
@@ -567,11 +572,17 @@ module.exports = async function handler(req, res) {
             });
           }
           batch.delete(doc.ref);
-        });
+          batchOps++;
+          if (batchOps >= chunkSize) {
+            await batch.commit();
+            batch = db.batch();
+            batchOps = 0;
+          }
+        }
         batch.delete(eventRef);
         await batch.commit();
 
-        for (const pId of publicIdsToDestroy) {
+        for (const pId of new Set(publicIdsToDestroy)) {
           try {
             await cloudinary.uploader.destroy(pId, { resource_type: "image" });
           } catch (cErr) {
@@ -642,7 +653,7 @@ module.exports = async function handler(req, res) {
           });
         });
 
-        for (const pId of publicIdsToDestroy) {
+        for (const pId of new Set(publicIdsToDestroy)) {
           try {
             await cloudinary.uploader.destroy(pId, { resource_type: "image" });
           } catch (cErr) {

@@ -2624,7 +2624,7 @@ function buildUnpaidMessage() {
     ...(dueHint ? [dueHint] : []),
     ...unpaidUsers.map((u) => `- ${u.nuid} (${u.name})${u.lateFee > 0 ? ` [ค้าง ${u.totalDue}฿ รวมปรับ ${u.lateFee}฿]` : ""}`),
     ``,
-    `ชำระได้ที่: ${siteUrl}/logined/`
+    `ชำระได้ที่: ${siteUrl}/student/`
   ];
 
   return lines.join("\n");

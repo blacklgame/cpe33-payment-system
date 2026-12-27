@@ -5,7 +5,7 @@ const { isValidMonthId, computeMonthLedger, markStatsCacheStale } = require("./_
 
 /* ------------------------------------------------------------
    Records a submitted payment slip after it's already been
-   uploaded to Cloudinary (see public/logined/index.js).
+   uploaded to Cloudinary (see public/student/index.js).
 
    Supports 3 payment modes:
    - "full": Pay full amount for selected month

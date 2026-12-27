@@ -134,7 +134,7 @@ signInBtn.addEventListener("click", async () => {
     // Save user details for session persistence across pages
     sessionStorage.setItem("cpe33_user", JSON.stringify({ id: nuid, name, email, photoURL: photoURL || result.user.photoURL || null }));
 
-    window.location.href = "./logined/index.html";
+    window.location.href = "./student/index.html";
   } catch (err) {
     console.error("Sign-in failed:", err);
     errorText.innerHTML = describeError(err);

@@ -17,6 +17,11 @@ const fs = require("fs");
 const path = require("path");
 const admin = require("firebase-admin");
 
+const OWNER_EMAIL = "natthaphatb69@nu.ac.th";
+function isOwnerEmail(email) {
+  return typeof email === "string" && email.toLowerCase().trim() === OWNER_EMAIL;
+}
+
 // Initialize Firebase Admin SDK
 const keyPath = path.join(__dirname, "..", "serviceAccountKey.json");
 
@@ -97,11 +102,13 @@ async function main() {
       }, { merge: true });
       console.log(`Success: Added/Enabled admin '${lowerEmail}' in Firestore.`);
     } else {
-      // We can either set enabled: false or delete the document.
-      // Setting enabled: false is safer because it keeps audit/history, but delete is cleaner.
-      // Let's delete it so there's no dangling disabled accounts unless they want to keep them.
-      // Actually, let's delete it so it's completely removed, but we can also set enabled: false if requested.
-      // Deleting is cleanest and simplest for the whitelist fallback to take over.
+      if (isOwnerEmail(lowerEmail)) {
+        console.error(`Error: Cannot remove protected owner admin '${OWNER_EMAIL}'.`);
+        process.exit(1);
+      }
+      // Delete the admin document from Firestore. Note: checkIsAdmin() treats
+      // Firestore as authoritative when reachable and only falls back to the
+      // ADMIN_EMAILS env var if Firestore is uninitialized or throws an error.
       await db.collection("admins").doc(lowerEmail).delete();
       console.log(`Success: Removed admin '${lowerEmail}' from Firestore.`);
     }
@@ -113,9 +120,7 @@ async function main() {
   process.exit(1);
 }
 
-main()
-  .catch((err) => {
-    console.error("Execution failed:", err);
-    process.exit(1);
-  })
-  .finally(() => process.exit(0));
+main().catch((err) => {
+  console.error("Execution failed:", err);
+  process.exit(1);
+});

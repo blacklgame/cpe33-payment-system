@@ -1,4 +1,11 @@
 {
+  "name": "cpe33-payment-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CPE33 Class Dues Ledger & Event Treasury System",
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "cloudinary": "^2.5.0",
     "firebase-admin": "^12.0.0"

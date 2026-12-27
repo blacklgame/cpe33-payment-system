@@ -407,7 +407,7 @@ if (!raw) {
             rejectedAlertBanner.innerHTML = `
               <div class="rejected-alert-head">
                 <div class="rejected-alert-title">⚠️ สลิปถูกปฏิเสธ (${rejectedList.length} เดือน) — กรุณาอัปโหลดใหม่</div>
-                ${!override ? `<a href="../logined/index.html?month=${encodeURIComponent(rejectedList[0].m.id)}" class="hero-btn hero-btn-pay">อัปโหลดสลิปใหม่ →</a>` : ""}
+                ${!override ? `<a href="../student/index.html?month=${encodeURIComponent(rejectedList[0].m.id)}" class="hero-btn hero-btn-pay">อัปโหลดสลิปใหม่ →</a>` : ""}
               </div>
               ${rejectedList.map(({ m, rec }) => `
                 <div class="rejected-alert-item">
@@ -805,7 +805,7 @@ if (!raw) {
 
         if (canPay) {
           const payLink = document.createElement("a");
-          payLink.href = `../logined/index.html?month=${encodeURIComponent(m.id)}`;
+          payLink.href = `../student/index.html?month=${encodeURIComponent(m.id)}`;
           payLink.className = "month-card-btn is-primary";
           payLink.textContent = stateKey === "partial" ? "จ่ายส่วนที่เหลือ →" : "ชำระเดือนนี้ →";
           footer.appendChild(payLink);

@@ -1,5 +1,5 @@
 const admin = require("firebase-admin");
-const { checkIsAdmin, clearAdminCache } = require("../_lib/admins");
+const { checkIsAdmin, clearAdminCache, OWNER_EMAIL, isOwnerEmail } = require("../_lib/admins");
 const { rateLimit, clientIp } = require("../_lib/rate-limit");
 const { isValidNuid } = require("../_lib/validate");
 const { markStatsCacheStale } = require("../_lib/months");
@@ -86,14 +86,33 @@ module.exports = async function handler(req, res) {
       const admins = adminsSnap.docs
         .map((d) => {
           const data = d.data() || {};
+          const admEmail = d.id.toLowerCase().trim();
+          const isOwner = isOwnerEmail(admEmail);
           return {
-            email: d.id,
-            enabled: data.enabled !== false,
+            email: admEmail,
+            enabled: isOwner ? true : data.enabled !== false,
+            isOwner,
             addedBy: data.addedBy || null,
             addedAt: data.addedAt && typeof data.addedAt.toDate === "function" ? data.addedAt.toDate().toISOString() : null
           };
-        })
-        .sort((a, b) => a.email.localeCompare(b.email));
+        });
+
+      // Guarantee the protected root owner always appears at the top even if
+      // their Firestore document was manually deleted.
+      if (!admins.some((a) => a.isOwner)) {
+        admins.push({
+          email: OWNER_EMAIL,
+          enabled: true,
+          isOwner: true,
+          addedBy: null,
+          addedAt: null
+        });
+      }
+
+      admins.sort((a, b) => {
+        if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
+        return a.email.localeCompare(b.email);
+      });
 
       let announcement = null;
       if (annSnap.exists) {
@@ -107,7 +126,7 @@ module.exports = async function handler(req, res) {
         };
       }
 
-      res.status(200).json({ users, admins, announcement, currentAdminEmail: email });
+      res.status(200).json({ users, admins, announcement, currentAdminEmail: email, ownerEmail: OWNER_EMAIL });
       return;
     }
 
@@ -133,20 +152,27 @@ module.exports = async function handler(req, res) {
         return;
       }
 
-      await db.collection("users").doc(nuid).set(
-        {
-          name: cleanName,
-          email: cleanEmail,
-          stat: "student",
-          updatedBy: email,
-          updatedAt: admin.firestore.FieldValue.serverTimestamp()
-        },
-        { merge: true }
-      );
+      const userRef = db.collection("users").doc(nuid);
+      const existingSnap = await userRef.get();
+      const preservedStat = existingSnap.exists
+        ? (existingSnap.data()?.stat || "ปกติ")
+        : "ปกติ";
+
+      const payload = {
+        name: cleanName,
+        email: cleanEmail,
+        updatedBy: email,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp()
+      };
+      if (!existingSnap.exists || !existingSnap.data()?.stat) {
+        payload.stat = preservedStat;
+      }
+
+      await userRef.set(payload, { merge: true });
       await markStatsCacheStale(db);
       await writeAuditLog(db, "upsert_student", email, { nuid, name: cleanName, email: cleanEmail });
 
-      res.status(200).json({ ok: true, student: { id: nuid, name: cleanName, email: cleanEmail, stat: "student" } });
+      res.status(200).json({ ok: true, student: { id: nuid, name: cleanName, email: cleanEmail, stat: preservedStat } });
       return;
     }
 
@@ -165,7 +191,7 @@ module.exports = async function handler(req, res) {
       await markStatsCacheStale(db);
       await writeAuditLog(db, "delete_student", email, { nuid });
 
-      res.status(200).json({ ok: true, student: { id: nuid, name: cleanName, email: cleanEmail, stat: "student" } });
+      res.status(200).json({ ok: true, nuid });
       return;
     }
 
@@ -173,6 +199,11 @@ module.exports = async function handler(req, res) {
       const targetEmail = String(req.body?.email ?? "").trim().toLowerCase();
       if (!EMAIL_RE.test(targetEmail) || targetEmail.length > 160) {
         res.status(400).json({ error: "รูปแบบอีเมลไม่ถูกต้อง" });
+        return;
+      }
+
+      if (isOwnerEmail(targetEmail)) {
+        res.status(400).json({ error: "บัญชีนี้เป็นผู้ดูแลสูงสุด (Owner) ของระบบอยู่แล้ว" });
         return;
       }
 
@@ -187,7 +218,7 @@ module.exports = async function handler(req, res) {
       clearAdminCache();
       await writeAuditLog(db, "add_admin", email, { targetEmail });
 
-      res.status(200).json({ ok: true, student: { id: nuid, name: cleanName, email: cleanEmail, stat: "student" } });
+      res.status(200).json({ ok: true, email: targetEmail });
       return;
     }
 
@@ -202,6 +233,10 @@ module.exports = async function handler(req, res) {
         res.status(400).json({ error: "รูปแบบอีเมลไม่ถูกต้อง" });
         return;
       }
+      if (isOwnerEmail(targetEmail)) {
+        res.status(403).json({ error: "ไม่สามารถถอดสิทธิ์ผู้ดูแลสูงสุด (Owner) ออกจากระบบได้" });
+        return;
+      }
       if (targetEmail === email) {
         res.status(400).json({ error: "ไม่สามารถลบสิทธิ์ของตัวเองได้" });
         return;
@@ -211,7 +246,7 @@ module.exports = async function handler(req, res) {
       clearAdminCache();
       await writeAuditLog(db, "remove_admin", email, { targetEmail });
 
-      res.status(200).json({ ok: true, student: { id: nuid, name: cleanName, email: cleanEmail, stat: "student" } });
+      res.status(200).json({ ok: true, email: targetEmail });
       return;
     }
 

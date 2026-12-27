@@ -80,7 +80,7 @@ export async function signInWithGoogleToken(idToken) {
   return { nuid, name, email, photoURL };
 }
 
-// Use on protected pages (logined/, stats/) that load after login
+// Use on protected pages (student/, stats/) that load after login
 // already happened. Awaits auth.authStateReady() so page refresh
 // or tab switching never triggers a false logout.
 export async function ensureSignedInAsNuid(nuid) {

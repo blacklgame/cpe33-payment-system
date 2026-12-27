@@ -13,7 +13,7 @@ import {
 // Note: Firebase Storage is no longer used -- payment slip images now
 // upload straight to Cloudinary from the browser instead (Firebase
 // Storage requires the paid Blaze plan even for small usage). See
-// public/logined/index.js.
+// public/student/index.js.
 
 const firebaseConfig = {
   apiKey: "AIzaSyCUrDGPZq3gpD7ccee_CCaT89KUeSjmUnQ",

@@ -1,16 +1,12 @@
 /* ------------------------------------------------------------
    Admin login via Google Sign-In.
 
-   This whitelist is the UI gate only -- it decides who gets past
-   this login screen. The REAL security check happens again,
-   independently, on the server in api/admin/delete-slip.js and
-   api/admin/set-status.js (never trust a check that only runs in
-   the user's own browser).
-
-   The admin email list itself lives in ONE place --
-   admin-emails.json, next to this file -- and every page/function
-   reads from it, so adding or removing an admin only ever means
-   editing that one JSON file.
+   This page only starts the Google Sign-In flow. The REAL admin
+   check happens independently on the server across every
+   api/admin/*.js endpoint via api/_lib/admins.js (Firestore
+   "admins" collection, with ADMIN_EMAILS env var fallback when
+   Firestore is unavailable). Never trust a check that only runs
+   in the user's own browser.
 
    Uses signInWithPopup instead of signInWithRedirect. This project's
    authDomain (cpe33-79979.firebaseapp.com) is a different domain
@@ -206,7 +202,7 @@ signInBtn.addEventListener("click", async () => {
     const provider = new GoogleAuthProvider();
     // Nudges Google's account picker to show nu.ac.th accounts first.
     // This is a UX hint only, not a security boundary -- the real
-    // check is isWhitelisted() below, plus the server-side check.
+    // check runs server-side in api/_lib/admins.js.
     provider.setCustomParameters({ hd: "nu.ac.th", prompt: "select_account" });
 
     const result = await signInWithPopup(auth, provider);

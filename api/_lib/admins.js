@@ -31,6 +31,14 @@ if (!admin.apps.length) {
   }
 }
 
+// Protected root owner email — always holds highest-priority admin access
+// and cannot be revoked through the admin UI, API, or Firestore deletion.
+const OWNER_EMAIL = "natthaphatb69@nu.ac.th";
+
+function isOwnerEmail(email) {
+  return typeof email === "string" && email.toLowerCase().trim() === OWNER_EMAIL;
+}
+
 const ADMIN_CACHE_TTL_MS = 15 * 60_000;
 const adminCache = new Map();
 
@@ -57,6 +65,9 @@ function setCachedAdmin(email, isAdmin) {
 async function checkIsAdmin(email) {
   if (!email || typeof email !== "string") return false;
   const lowerEmail = email.toLowerCase().trim();
+
+  // Root owner always bypasses cache/Firestore so they can never be locked out
+  if (isOwnerEmail(lowerEmail)) return true;
 
   const cached = getCachedAdmin(lowerEmail);
   if (cached !== undefined) return cached;
@@ -108,4 +119,4 @@ async function checkIsAdmin(email) {
   return false;
 }
 
-module.exports = { checkIsAdmin, clearAdminCache };
+module.exports = { checkIsAdmin, clearAdminCache, OWNER_EMAIL, isOwnerEmail };
