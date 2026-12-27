@@ -189,14 +189,14 @@ if (!raw) {
     const cached = readSessionCache(ANNOUNCEMENT_CACHE_KEY);
     if (cached !== null) {
       renderCohortAnnouncement(cached);
-      return;
     }
     try {
       const currentUser = auth.currentUser;
       if (!currentUser) return;
       const token = await currentUser.getIdToken();
       const res = await fetch("/api/events/list?action=announcement", {
-        headers: { Authorization: `Bearer ${token}` }
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store"
       });
       if (!res.ok) return;
       const data = await res.json();

@@ -23,7 +23,6 @@ if (!admin.apps.length) {
 
 const CACHE_TTL_MS = 60_000;
 const FIRESTORE_CACHE_TTL_MS = 5 * 60_000;
-let announcementCache = { data: undefined, expiresAt: 0 };
 let batchProgressCache = { data: null, expiresAt: 0 };
 let eventsListCache = { data: null, expiresAt: 0 };
 
@@ -50,12 +49,7 @@ module.exports = async function handler(req, res) {
     const action = (req.query?.action || "").toLowerCase();
 
     if (action === "announcement") {
-      res.setHeader("Cache-Control", "private, max-age=60");
-      const now = Date.now();
-      if (announcementCache.data !== undefined && now < announcementCache.expiresAt) {
-        res.status(200).json({ announcement: announcementCache.data });
-        return;
-      }
+      res.setHeader("Cache-Control", "no-store");
       const annSnap = await db.collection("settings").doc("announcement").get();
       let announcement = null;
       if (annSnap.exists) {
@@ -67,7 +61,6 @@ module.exports = async function handler(req, res) {
           updatedAt: d.updatedAt && typeof d.updatedAt.toDate === "function" ? d.updatedAt.toDate().toISOString() : null
         };
       }
-      announcementCache = { data: announcement, expiresAt: now + FIRESTORE_CACHE_TTL_MS };
       res.status(200).json({ announcement });
       return;
     }
